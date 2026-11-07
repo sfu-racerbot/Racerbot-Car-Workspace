@@ -5,7 +5,7 @@ planner limit. Refusing it before optimization prevented the optimizer from
 reducing its curvature. Judge both finished lines against the same limits.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 
 import numpy as np
@@ -189,8 +189,7 @@ def build_race_line(grid, seed_xy, cfg):
                 candidate = min(feasible_attempts, key=lambda attempt: attempt.est_lap_s)
             else:
                 candidate = max(attempts, key=lambda attempt: attempt.min_clearance_m)
-                if candidate.min_clearance_m < cfg.wall_clearance:
-                    from dataclasses import replace
+                if len(attempts) > 1:
                     candidate = replace(candidate, reason=(
                         f'{candidate.reason}; {len(attempts)} attempts, best clearance '
                         f'{candidate.min_clearance_m:.3f} m'))
