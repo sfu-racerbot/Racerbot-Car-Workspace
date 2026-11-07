@@ -69,7 +69,7 @@ def test_at_the_old_planner_limit_the_recorded_line_is_refused_on_curvature():
     cfg = RaceLineConfig(max_steering_angle=0.30)
     result = build_race_line(grid, seed, cfg)
     recorded = next(c for c in result.candidates if c.source == 'recorded')
-    # Recorded measurement: car 2 2026-11-06, approximately 1.06/m
+    # Recorded measurement: car 2 2026-11-06, approximately 1.04/m
     # exceeds tan(0.30)/0.36 = 0.859/m; this run refused both lines.
     assert not recorded.feasible
     assert 'curvature' in recorded.reason
