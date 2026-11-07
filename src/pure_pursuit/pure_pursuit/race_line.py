@@ -165,16 +165,36 @@ def build_race_line(grid, seed_xy, cfg):
                 cfg.optimize_spacing, cfg.optimize_max_track_width,
                 iterations=cfg.centerline_passes,
                 smoothing_window=cfg.centerline_smoothing)
-            result = optimize_minimum_curvature(
-                center, left, right, vehicle_half_width=cfg.car_width / 2,
-                safety_margin=cfg.safety_margin, spacing=cfg.optimize_spacing,
-                iterations=cfg.optimize_iterations, smoothing_weight=cfg.smoothing_weight,
-                trust_region=cfg.optimize_trust_region)
-            line = resample_closed_path(result['line'], cfg.waypoint_spacing)
-            fraction = result['clamped_fraction']
-            detail = (f'{fraction:.1%} of the track too narrow for the car plus '
-                      'its margin: the line takes the middle there') if fraction > 0 else ''
-            candidates.append(evaluate('optimized', line, detail))
+            margin = cfg.safety_margin
+            attempts = []
+            for _ in range(3):
+                result = optimize_minimum_curvature(
+                    center, left, right, vehicle_half_width=cfg.car_width / 2,
+                    safety_margin=margin, spacing=cfg.optimize_spacing,
+                    iterations=cfg.optimize_iterations, smoothing_weight=cfg.smoothing_weight,
+                    trust_region=cfg.optimize_trust_region)
+                line = resample_closed_path(result['line'], cfg.waypoint_spacing)
+                fraction = result['clamped_fraction']
+                detail = f'optimizer margin {margin:.3f} m'
+                if fraction > 0:
+                    detail += (f'; {fraction:.1%} of the track too narrow for the car plus '
+                               'its margin: the line takes the middle there')
+                attempt = evaluate('optimized', line, detail)
+                attempts.append(attempt)
+                if attempt.min_clearance_m >= cfg.wall_clearance:
+                    break
+                margin += cfg.wall_clearance - attempt.min_clearance_m + 0.02
+            feasible_attempts = [attempt for attempt in attempts if attempt.feasible]
+            if feasible_attempts:
+                candidate = min(feasible_attempts, key=lambda attempt: attempt.est_lap_s)
+            else:
+                candidate = max(attempts, key=lambda attempt: attempt.min_clearance_m)
+                if candidate.min_clearance_m < cfg.wall_clearance:
+                    from dataclasses import replace
+                    candidate = replace(candidate, reason=(
+                        f'{candidate.reason}; {len(attempts)} attempts, best clearance '
+                        f'{candidate.min_clearance_m:.3f} m'))
+            candidates.append(candidate)
         except Exception as exc:
             candidates.append(failed('optimized', exc))
 
