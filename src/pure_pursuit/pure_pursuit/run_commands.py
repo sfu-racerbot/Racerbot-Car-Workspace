@@ -23,6 +23,7 @@ STEERING_LAWS = (
     ('stanley', 'Stanley'),
     ('lqr', 'LQR'),
     ('mpc', 'MPC'),
+    ('preview', 'curvature preview (experimental; November course contact failures)'),
 )
 
 RULE = '=' * 72

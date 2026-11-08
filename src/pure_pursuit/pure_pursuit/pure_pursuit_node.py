@@ -337,6 +337,11 @@ class PurePursuitNode(Node):
         # curvature the laws read; the line being tracked stays unsmoothed.
         self.declare_parameter('tracking_curvature_smoothing', 2)
         self.declare_parameter('stanley.gain', 5.0)
+        self.declare_parameter('preview.preview_time', 0.15)
+        self.declare_parameter('preview.feedback_delay', 0.05)
+        self.declare_parameter('preview.frequency', 3.0)
+        self.declare_parameter('preview.damping', 1.0)
+        self.declare_parameter('preview.speed_floor', 1.5)
         self.declare_parameter('stanley.softening', 1.0)
         self.declare_parameter('stanley.delay_compensation', 0.10)
         self.declare_parameter('stanley.steering_time_constant', 0.05)
@@ -619,7 +624,7 @@ class PurePursuitNode(Node):
             'max_lookahead': self.max_lookahead,
             'lookahead_speed_gain': self.lookahead_speed_gain,
         }
-        for prefix in ('stanley', 'lqr', 'mpc'):
+        for prefix in ('stanley', 'lqr', 'mpc', 'preview'):
             for full_name in self._declared_law_param_names(prefix):
                 self._law_params[full_name] = self.get_parameter(full_name).value
         try:
@@ -846,6 +851,8 @@ class PurePursuitNode(Node):
 
     # Every launch-time parameter of each alternative law, by law.
     _LAW_PARAM_NAMES = {
+        'preview': ('preview.preview_time', 'preview.feedback_delay',
+                    'preview.frequency', 'preview.damping', 'preview.speed_floor'),
         'stanley': ('stanley.gain', 'stanley.softening', 'stanley.delay_compensation',
                     'stanley.steering_time_constant'),
         'lqr': ('lqr.q_lateral', 'lqr.q_heading', 'lqr.r_steer', 'lqr.v_grid_max',
@@ -1047,7 +1054,7 @@ class PurePursuitNode(Node):
             # built once in __init__ and cached, so accepting a runtime change
             # would report a value the control loop never uses. Refuse loudly.
             if (parameter.name == 'steering_law'
-                    or parameter.name.startswith(('stanley.', 'lqr.', 'mpc.'))
+                    or parameter.name.startswith(('stanley.', 'lqr.', 'mpc.', 'preview.'))
                     or parameter.name == 'tracking_curvature_smoothing'):
                 return SetParametersResult(
                     successful=False,

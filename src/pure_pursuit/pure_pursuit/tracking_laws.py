@@ -97,7 +97,7 @@ class TrackingLaw(Protocol):
         ...
 
 
-LAW_NAMES = ('pure_pursuit', 'stanley', 'lqr', 'mpc')
+LAW_NAMES = ('pure_pursuit', 'stanley', 'lqr', 'mpc', 'preview')
 
 
 def _require_finite(*values):
@@ -882,6 +882,89 @@ class MpcLaw:
 
 
 # ---------------------------------------------------------------------------
+# Curvature preview with speed-scheduled rear-axle error feedback.
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class PreviewParams:
+    preview_time: float = 0.15       # s, geometry at command arrival
+    feedback_delay: float = 0.05     # s, error-state extrapolation
+    frequency: float = 3.0           # 1/s, nominal error convergence
+    damping: float = 1.0            # dimensionless damping ratio
+    speed_floor: float = 1.5        # m/s, bounds low-speed gains
+
+
+class PreviewLaw:
+    """Curvature feedforward plus a damped second-order error regulator.
+
+    For small errors e_dot=v*theta and theta_dot=v*(kappa_car-kappa).
+    The feedback gives e_ddot+2*zeta*omega*e_dot+omega**2*e=0.
+    Geometry preview and feedback prediction are deliberately independent:
+    anticipating a bend must not invent a lateral error inside that bend.
+    """
+
+    name = 'preview'
+
+    def __init__(self, limits: VehicleLimits, params: PreviewParams):
+        for key in ('preview_time', 'feedback_delay'):
+            _check_delay('preview.' + key, getattr(params, key))
+        for key in ('frequency', 'damping', 'speed_floor'):
+            value = getattr(params, key)
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f'preview.{key} must be finite and > 0')
+        self.limits = limits
+        self.params = params
+
+    def reset(self) -> None:
+        return None
+
+    def steer(self, inp: TrackingInput, path: PathContext) -> SteeringResult:
+        _require_finite(inp.x, inp.y, inp.yaw, inp.speed, inp.previous_steering)
+        if len(path.xy) < 3:
+            raise TrackingLawError('preview needs at least three path points')
+        p, L = self.params, self.limits.wheelbase
+        try:
+            proj = racing_math.project_onto_path(
+                path.xy, path.seg_len, (inp.x, inp.y), inp.nearest_idx, path.closed)
+        except ValueError as exc:
+            raise TrackingLawError(str(exc)) from exc
+        i = proj.segment_index
+        j = (i + 1) % len(path.xy) if path.closed else min(i + 1, len(path.xy) - 1)
+
+        # Continuous tangent: central chord at each vertex, interpolated on
+        # the shortest angular arc. Segment headings otherwise jump every 15 cm.
+        def heading(k):
+            a = (k - 1) % len(path.xy) if path.closed else max(k - 1, 0)
+            b = (k + 1) % len(path.xy) if path.closed else min(k + 1, len(path.xy) - 1)
+            dx, dy = path.xy[b] - path.xy[a]
+            return math.atan2(dy, dx)
+
+        h = heading(i)
+        h += proj.t * _wrap(heading(j) - h)
+        theta = _wrap(inp.yaw - h)
+        e = proj.lateral_error
+        kappa = racing_math.interpolate_along(path.curvature, proj, path.closed)
+        distance = max(inp.speed, 0.0) * p.feedback_delay
+        e += distance * math.sin(theta)
+        theta += distance * (math.tan(inp.previous_steering) / L - kappa)
+        s = float(path.cumulative[i]) + proj.t * float(path.seg_len[i])
+        future = sample_at_arc(path.curvature, path.cumulative,
+                               s + max(inp.speed, 0.0) * p.preview_time, path.closed)
+        v = max(inp.speed, p.speed_floor)
+        correction = (p.frequency / v)**2 * e + 2 * p.damping * p.frequency / v * theta
+        _require_finite(e, theta, future, correction)
+        unclipped = math.atan(L * (future - correction))
+        angle = self.limits.max_steering_angle
+        # The caller still applies its authoritative slew limiter and caps.
+        step = self.limits.max_steering_rate * self.limits.control_dt
+        steering = min(max(unclipped, inp.previous_steering - step),
+                       inp.previous_steering + step)
+        steering = min(max(steering, -angle), angle)
+        return SteeringResult(steering, unclipped,
+                              f'preview e={e:+.3f} th={theta:+.3f} ff={future:+.3f}')
+
+
+# ---------------------------------------------------------------------------
 # Factory
 # ---------------------------------------------------------------------------
 
@@ -894,6 +977,11 @@ def make_law(name: str, limits: VehicleLimits,
     Unknown name -> ValueError(match='unknown steering_law'). An invalid
     parameter value -> ValueError naming the parameter.
     """
+    if name == 'preview':
+        d = PreviewParams()
+        return PreviewLaw(limits, PreviewParams(**{
+            key: float(params.get('preview.' + key, getattr(d, key)))
+            for key in d.__dataclass_fields__}))
     if name == 'pure_pursuit':
         return PurePursuitLaw(limits, PurePursuitParams(
             min_lookahead=float(params.get('min_lookahead', 0.6)),

@@ -237,7 +237,7 @@ def test_steering_law_is_not_live_tunable(node_factory, law_name):
 # pre-existing dashboard feature); test_live_lookahead_tune_reaches_the_law
 # below covers them. Only the new laws' dotted params must be refused.
 @pytest.mark.parametrize('law_name, dotted', [
-    ('stanley', 'stanley.gain'), ('lqr', 'lqr.q_lateral')])
+    ('stanley', 'stanley.gain'), ('lqr', 'lqr.q_lateral'), ('preview', 'preview.frequency')])
 def test_law_params_are_not_live_tunable(node_factory, law_name, dotted):
     node = node_factory(law_name)
     result = node._parameter_callback([
@@ -246,7 +246,8 @@ def test_law_params_are_not_live_tunable(node_factory, law_name, dotted):
 
 
 @pytest.mark.parametrize('law_name, params_class', [
-    ('stanley', tracking_laws.StanleyParams), ('lqr', tracking_laws.LqrParams)])
+    ('stanley', tracking_laws.StanleyParams), ('lqr', tracking_laws.LqrParams),
+    ('preview', tracking_laws.PreviewParams)])
 def test_node_defaults_are_the_law_defaults(node_factory, law_name, params_class):
     # No params file: the node's declare_parameter defaults alone. They must
     # build the same law the harness tunes and judges (tracking_laws' dataclass
@@ -259,7 +260,8 @@ def test_node_defaults_are_the_law_defaults(node_factory, law_name, params_class
     ('stanley', 'stanley.delay_compensation', 'delay_compensation'),
     ('stanley', 'stanley.steering_time_constant', 'steering_time_constant'),
     ('lqr', 'lqr.delay_compensation', 'delay_compensation'),
-    ('lqr', 'lqr.steering_time_constant', 'steering_time_constant')])
+    ('lqr', 'lqr.steering_time_constant', 'steering_time_constant'),
+    ('preview', 'preview.preview_time', 'preview_time')])
 def test_delay_and_smoothing_params_reach_the_law(node_factory, law_name, dotted, field):
     node = node_factory(law_name, ['-p', f'{dotted}:=0.237'])
     assert getattr(node.tracking_law.params, field) == 0.237

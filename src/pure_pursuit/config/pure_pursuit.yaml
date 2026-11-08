@@ -68,6 +68,12 @@ pure_pursuit_node:
     # caps whatever is selected; laws output steering only. See
     # docs/superpowers/specs/2026-09-27-tracking-00-overview.md.
     steering_law: pure_pursuit
+    # Curvature preview; experimental, simulator evidence in steering-laws.md.
+    preview.preview_time: 0.15
+    preview.feedback_delay: 0.05
+    preview.frequency: 3.0
+    preview.damping: 1.0
+    preview.speed_floor: 1.5
     # Half-window for the moving average applied to the path *only* for the
     # signed-curvature feedforward/linearisation the tracking laws read. Raw
     # recorded lines have localization-jitter curvature noise; smoothing it

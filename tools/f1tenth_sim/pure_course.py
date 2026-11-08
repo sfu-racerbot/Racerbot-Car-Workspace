@@ -59,7 +59,7 @@ def main(argv=None) -> int:
     ap.add_argument("--profiled", action="store_true",
                     help="--line is a profiled x,y,speed CSV: drive its own speeds instead of re-profiling it "
                          "(--speed and --lateral then only set the controller's ceilings)")
-    ap.add_argument("--law", default="pure_pursuit", choices=("pure_pursuit", "stanley", "lqr", "mpc"),
+    ap.add_argument("--law", default="pure_pursuit", choices=("pure_pursuit", "stanley", "lqr", "mpc", "preview"),
                     help="steering law, as pure_pursuit_node's steering_law")
     ap.add_argument("--set", action="append", default=[],
                     help="a pure_pursuit.yaml steering-law parameter, name=value (e.g. lookahead_speed_gain=0.25)")
