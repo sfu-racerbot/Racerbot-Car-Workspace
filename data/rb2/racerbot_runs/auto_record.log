@@ -379,3 +379,32 @@
 2026-11-11T15:42:07-08:00 INFO recording live: /drive /joy /odom /scan are in the bag, 4.3 s after the algorithm appeared
 2026-11-11T16:03:00-08:00 INFO stopping the recording: no algorithm publishing for 3.2 s
 2026-11-11T16:03:01-08:00 INFO saved run /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261111-154204 (1257 s, bag 345 MB): no algorithm publishing for 3.2 s. Analyse with: python3 ~/racerbot-ws/tools/run_analysis/analyze_run.py /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261111-154204
+2026-11-16T09:50:54-08:00 INFO auto_record ready: records a run while any node publishes /drive, /auto_map/drive, /auto_race/drive, /neural_racer/shadow_drive, /ackermann_cmd, /commands/motor/speed, /commands/servo/position (manual /teleop is not recorded), into /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/<time>/; never beside another recorder (race_diag_node, rosbag2_recorder*). Turn off with bringup record:=false.
+2026-11-16T09:50:54-08:00 INFO paused standby prepared -> /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-095054
+2026-11-16T09:51:59-08:00 INFO recording /gap_follow_node on /drive -> /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-095054
+2026-11-16T09:51:59-08:00 INFO recording live: /drive /joy /odom /scan are in the bag, 2.0 s after the algorithm appeared
+2026-11-16T09:52:00-08:00 INFO /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-095054: params_snapshot: started
+2026-11-16T09:52:38-08:00 INFO stopping the recording: no algorithm publishing for 3.0 s
+2026-11-16T09:52:38-08:00 INFO saved run /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-095054 (40 s, bag 27 MB): no algorithm publishing for 3.0 s. Analyse with: python3 ~/racerbot-ws/tools/run_analysis/analyze_run.py /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-095054
+2026-11-16T09:52:39-08:00 INFO paused standby prepared -> /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-095239
+2026-11-16T09:53:37-08:00 INFO recording /gap_follow_node on /drive -> /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-095239
+2026-11-16T09:53:37-08:00 INFO recording live: /drive /joy /odom /scan are in the bag, 2.0 s after the algorithm appeared
+2026-11-16T09:53:38-08:00 INFO /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-095239: params_snapshot: started
+2026-11-16T09:57:33-08:00 INFO stopping the recording: no algorithm publishing for 3.0 s
+2026-11-16T09:57:34-08:00 INFO saved run /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-095239 (237 s, bag 167 MB): no algorithm publishing for 3.0 s. Analyse with: python3 ~/racerbot-ws/tools/run_analysis/analyze_run.py /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-095239
+2026-11-16T09:57:34-08:00 INFO paused standby prepared -> /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-095734
+2026-11-16T10:13:08-08:00 INFO recording /gap_follow_node on /drive -> /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-095734
+2026-11-16T10:13:09-08:00 INFO recording live: /drive /joy /odom /scan are in the bag, 2.7 s after the algorithm appeared
+2026-11-16T10:13:09-08:00 INFO /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-095734: params_snapshot: started
+2026-11-16T10:51:48-08:00 INFO stopping the recording: no algorithm publishing for 3.0 s
+2026-11-16T10:51:49-08:00 INFO saved run /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-095734 (2320 s, bag 1658 MB): no algorithm publishing for 3.0 s. Analyse with: python3 ~/racerbot-ws/tools/run_analysis/analyze_run.py /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-095734
+2026-11-16T10:51:49-08:00 INFO paused standby prepared -> /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-105149
+2026-11-16T10:52:20-08:00 INFO stopping the recording: another recorder appeared during standby
+2026-11-16T10:52:20-08:00 INFO /gap_follow_node on /auto_map/drive is running, but another recorder is on the graph (/race_diag_node): not recording it
+2026-11-16T10:52:22-08:00 INFO /gap_follow_node on /auto_map/drive, /auto_map_race_node on /drive is running, but another recorder is on the graph (/race_diag_node, /rosbag2_recorder): not recording it
+2026-11-16T10:53:15-08:00 INFO paused standby prepared -> /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-105315
+2026-11-16T19:01:26-08:00 INFO auto_record ready: records a run while any node publishes /drive, /auto_map/drive, /auto_race/drive, /neural_racer/shadow_drive, /ackermann_cmd, /commands/motor/speed, /commands/servo/position (manual /teleop is not recorded), into /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/<time>/; never beside another recorder (race_diag_node, rosbag2_recorder*). Turn off with bringup record:=false.
+2026-11-16T19:01:26-08:00 INFO paused standby prepared -> /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-190126
+2026-11-16T19:11:36-08:00 INFO auto_record ready: records a run while any node publishes /drive, /auto_map/drive, /auto_race/drive, /neural_racer/shadow_drive, /ackermann_cmd, /commands/motor/speed, /commands/servo/position (manual /teleop is not recorded), into /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/<time>/; never beside another recorder (race_diag_node, rosbag2_recorder*). Turn off with bringup record:=false.
+2026-11-16T19:11:36-08:00 INFO paused standby prepared -> /home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261116-191136
+2026-11-16T19:27:48-08:00 INFO stopping the recording: bringup shut down
