@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 import explore_sim
+from explore_sim import Faults
 from car_explorer.explorer import (GAP_FOLLOW_MAX_LATERAL, GAP_FOLLOW_MAX_SPEED, LATERAL, SPEED,
                                    Fence, Rules)
 from sim_fidelity import explorer_fit as ef
@@ -110,3 +111,37 @@ def test_the_explorers_own_session_pins_down_each_planted_number(name):
         assert best == value
     else:
         assert best == pytest.approx(value, rel=0.05)  # one 5% grid step
+
+
+# What the car's sensors do wrong, at about the worst the car has shown or
+# worse: range noise over three times the parked 3 mm, ten times the dropout
+# the parked scans measured (docs/sim-calibration.md row 6), noisy speed and
+# turn rate, and a SLAM pose that drifts 1 cm/s and drops out twice.
+ROUGH = Faults(scan_sigma=0.01, dropout=0.002, speed_sigma=0.05, yaw_sigma=0.03,
+               pose_drift=0.01, pose_yaw_drift=0.002, pose_gaps=((40.0, 55.0), (120.0, 150.0)))
+
+
+@lru_cache(maxsize=None)
+def rough_session():
+    explore_sim.eval_gap.track_path(TRACK)
+    truth = replace(calibration_for_car('rb2'), surface_friction=0.5)
+    return explore_sim.run(TRACK, truth, 'rb2', minutes=6.0, rules=Rules(segment_sec=10.0),
+                           faults=ROUGH)
+
+
+def test_with_rough_sensors_and_a_drifting_map_it_still_never_touches_a_wall():
+    report, _ = rough_session()
+    assert report['contact_steps'] == 0, report['contacts']
+    assert report['done'] is not None and report['done'].startswith('both settings')
+
+
+def test_faults_spoil_only_what_they_name():
+    rng = np.random.default_rng(0)
+    ranges = np.full(20000, 3.0)
+    out = Faults(dropout=0.1).scan(ranges, rng)
+    assert np.isnan(out).mean() == pytest.approx(0.1, abs=0.01)      # 10% of beams, +-1%
+    assert np.all(out[~np.isnan(out)] == 3.0)                         # the rest untouched
+    assert Faults().scan(ranges, rng) is ranges
+    f = Faults(pose_drift=0.01, pose_gaps=((1.0, 2.0),))
+    assert f.pose((1.0, 2.0, 0.3), 10.0, rng) == (1.0 + 0.1, 2.0, 0.3)
+    assert f.pose((1.0, 2.0, 0.3), 1.5, rng) is None and f.pose((1.0, 2.0, 0.3), 2.0, rng) is not None

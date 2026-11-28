@@ -18,6 +18,7 @@ import time
 import rclpy
 from rclpy.node import Node
 from rclpy.parameter import Parameter
+from rclpy.signals import SignalHandlerOptions
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile, qos_profile_sensor_data
 from rclpy.time import Time
 
@@ -29,7 +30,7 @@ from std_msgs.msg import String
 from tf2_ros import Buffer, TransformException, TransformListener
 from vesc_msgs.msg import VescStateStamped
 
-from car_explorer.explorer import (MIN_SPEED, ConfigError, Conductor, Fence, Inputs, Rules,
+from car_explorer.explorer import (LATERAL, MIN_SPEED, SPEED, ConfigError, Conductor, Fence, Inputs, Rules,
                                    check_status_topic, path_stop_margin, straight_room)
 
 
@@ -56,6 +57,7 @@ class ExplorerNode(Node):
         self.declare_parameter('deadman_button', 4)
         self.declare_parameter('joy_timeout_sec', 0.5)
         self.declare_parameter('input_timeout_sec', 0.5)
+        self.declare_parameter('call_timeout_sec', 1.0)
         self.declare_parameter('rate_hz', 20.0)
         # The wall check: car 2's body (measured 2026-11-23; front_reach bounded,
         # see config/car_explorer.yaml). The braking delay is a rule (brake_delay).
@@ -83,6 +85,7 @@ class ExplorerNode(Node):
         self.deadman_button = int(p('deadman_button'))
         self.joy_timeout = float(p('joy_timeout_sec'))
         self.input_timeout = float(p('input_timeout_sec'))
+        self.call_timeout = float(p('call_timeout_sec'))
         self.report_dir = os.path.expanduser(p('report_dir'))
         self.session = time.strftime('%Y%m%d-%H%M%S')
 
@@ -105,7 +108,9 @@ class ExplorerNode(Node):
         self.asked_baseline = False
         self.started = False
         self.in_flight = None
+        self.in_flight_since = None
         self.queued = None
+        self.left = False     # gap_follow has been sent its end-of-session setting
         self.create_timer(1.0 / float(p('rate_hz')), self._tick)
         self.get_logger().info(
             f'explorer ready: will tune {target} from {fence.speed_start} m/s, '
@@ -194,18 +199,26 @@ class ExplorerNode(Node):
     # --- the loop -----------------------------------------------------------------------
     def _ask_baseline(self):
         request = GetParameters.Request()
-        request.names = [MIN_SPEED]
+        request.names = [MIN_SPEED, SPEED, LATERAL]
         self.getter.call_async(request).add_done_callback(self._got_baseline)
 
     def _got_baseline(self, future):
         baseline = {}
         try:
-            value = future.result().values[0]
-            baseline[MIN_SPEED] = float(value.double_value)
-        except Exception as exc:  # noqa: BLE001 - no baseline only means no stop tests
-            self.get_logger().warning(f'could not read {self.target} min_speed ({exc}); '
-                                      'no stop tests this session')
-        self.conductor = Conductor(self.fence, self.rules, baseline)
+            values = future.result().values
+            for name, value in zip((MIN_SPEED, SPEED, LATERAL), values):
+                if value.type == 3:   # PARAMETER_DOUBLE; anything else is not read
+                    baseline[name] = float(value.double_value)
+        except Exception as exc:  # noqa: BLE001 - reported below
+            self.get_logger().warning(f'could not read {self.target} parameters ({exc})')
+        if MIN_SPEED not in baseline:
+            self.get_logger().warning(f'no min_speed from {self.target}: no stop tests this session')
+        try:
+            self.conductor = Conductor(self.fence, self.rules, baseline)
+        except ConfigError as exc:
+            self.get_logger().error(f'{self.target} gave unusable values ({exc}); '
+                                    'exploring without them')
+            self.conductor = Conductor(self.fence, self.rules, {})
 
     def _tick(self):
         if self.conductor is None:
@@ -219,6 +232,17 @@ class ExplorerNode(Node):
             self._send(self.conductor.start())
             self.started = True
             return
+        if self.left:
+            return
+        if (self.in_flight is not None
+                and self._now() - self.in_flight_since > self.call_timeout):
+            self.in_flight.cancel()
+            self.in_flight = None
+            self.conductor.abort(self._now(), f'{self.target} did not answer within '
+                                              f'{self.call_timeout} s')
+        if self.conductor.done:
+            self._leave()
+            return
         out = self.conductor.update(Inputs(
             now=self._now(), lb_held=self._lb_held(), speed=self._get('speed'),
             steering=self._get('steering'), yaw_rate=self._get('yaw_rate'),
@@ -227,6 +251,21 @@ class ExplorerNode(Node):
             pose=self._pose(), straight_room=self._get('straight_room')))
         if out is not None:
             self._send(out)
+        if self.conductor.done:
+            self._leave()
+
+    def _leave(self):
+        """Put gap_follow on the end-of-session setting, once: never above its
+        own values or the ladder, never a stop test (Conductor.leave_setting)."""
+        setting = self.conductor.leave_setting()
+        self.get_logger().warning(f'session over ({self.conductor.done_reason}); '
+                                  f'leaving {self.target} on {setting}')
+        self.left = True
+        self.queued = None
+        if self.in_flight is None:
+            self._send(setting)
+        else:
+            self.queued = setting
 
     def _send(self, setting):
         """One request at a time; a newer setting replaces a queued one, so the
@@ -238,6 +277,7 @@ class ExplorerNode(Node):
         request.parameters = [Parameter(k, value=float(v)).to_parameter_msg()
                               for k, v in setting.items()]
         self.in_flight = self.client.call_async(request)
+        self.in_flight_since = self._now()
         self.in_flight.add_done_callback(lambda f, s=dict(setting): self._sent(f, s))
 
     def _sent(self, future, setting):
@@ -249,6 +289,9 @@ class ExplorerNode(Node):
             refused = [str(exc)]
         if refused:
             self.get_logger().error(f'{self.target} refused {setting}: {refused}')
+            if self.conductor is not None and not self.left:
+                # The explorer no longer knows what gap_follow is running: stop.
+                self.conductor.abort(self._now(), f'{self.target} refused {setting}')
         else:
             self.get_logger().info(f'applied {setting}')
         self._publish_status(setting, refused)
@@ -261,6 +304,23 @@ class ExplorerNode(Node):
         report.update({'last_sent': setting, 'refused': refused, 'session': self.session})
         self.status_pub.publish(String(data=json.dumps(report)))
         self.write_report(report)
+
+    def leave_on_exit(self):
+        """On Ctrl+C, a best-effort last call that takes gap_follow off a stop
+        test and back to at most its own values. If it does not answer within
+        call_timeout_sec, gap_follow keeps the last setting (docs/explorer.md)."""
+        if self.conductor is None or not self.started or self.left or not rclpy.ok():
+            return
+        self.conductor.abort(self._now(), 'the explorer was stopped')
+        request = SetParameters.Request()
+        request.parameters = [Parameter(k, value=float(v)).to_parameter_msg()
+                              for k, v in self.conductor.leave_setting().items()]
+        try:
+            future = self.client.call_async(request)
+            rclpy.spin_until_future_complete(self, future, timeout_sec=self.call_timeout)
+            self.left = future.done()
+        except Exception as exc:  # noqa: BLE001 - exiting anyway
+            self.get_logger().error(f'could not reset {self.target} on exit: {exc}')
 
     def write_report(self, report=None):
         if report is None:
@@ -277,13 +337,16 @@ class ExplorerNode(Node):
 
 
 def main(args=None):
-    rclpy.init(args=args)
+    # Python's own Ctrl+C handling, so the ROS context is still up in the
+    # finally block and leave_on_exit can make its last call to gap_follow.
+    rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
     node = ExplorerNode()
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:
         pass
     finally:
+        node.leave_on_exit()
         node.write_report()
         node.destroy_node()
         if rclpy.ok():

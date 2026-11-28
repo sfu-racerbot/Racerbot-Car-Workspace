@@ -441,9 +441,10 @@ class Conductor:
         self.ledger = Ledger({'grip': r.need_grip_sec, 'braking': r.need_braking_sec,
                               'steering': r.need_steering_sec})
         self.baseline = dict(baseline or {})
-        if MIN_SPEED in self.baseline:
-            _require(_finite(self.baseline[MIN_SPEED]) and self.baseline[MIN_SPEED] >= 0,
-                     'baseline min_speed must be a finite number >= 0')
+        for key in (MIN_SPEED, SPEED, LATERAL):
+            if key in self.baseline:
+                _require(_finite(self.baseline[key]) and self.baseline[key] >= 0,
+                         f'baseline {key} must be a finite number >= 0')
         self.applied: dict | None = None
         self.pending: dict | None = None
         self.driving_sec = 0.0
@@ -474,6 +475,33 @@ class Conductor:
         if self.can_stop_test:
             out[MIN_SPEED] = (min(self.baseline[MIN_SPEED], self.rules.brake_speed) if testing
                               else self.baseline[MIN_SPEED])
+        return out
+
+    def abort(self, now: float, reason: str) -> None:
+        """Stop the session for something outside the drive (gap_follow refused
+        or never answered a setting). Nothing more is raised or tested."""
+        if self.done:
+            return
+        self.done_reason = f'stopped: {reason}'
+        self.brake_until = None
+        self.pending = None
+        self.coverage.events.append({'t': round(now, 3), 'kind': 'abort', 'detail': reason,
+                                     'setting': dict(self.applied or {})})
+
+    def leave_setting(self) -> dict:
+        """What to leave gap_follow on when the session ends or the node exits.
+
+        Never higher than gap_follow's own values (``baseline``, where known)
+        nor than where the explorer's ladder now stands, so leaving never raises
+        anything; a stop test is never left in place; min_speed goes back to
+        gap_follow's own, kept at or under max_speed."""
+        # What gap_follow is running, not the ladder: a raise waiting for a
+        # straight is not applied yet and must not be applied on the way out.
+        here = self.applied or self.ladder.setting()
+        out = {k: round(min(float(self.baseline.get(k, here[k])), here[k]), 6)
+               for k in (SPEED, LATERAL)}
+        if MIN_SPEED in self.baseline:
+            out[MIN_SPEED] = min(float(self.baseline[MIN_SPEED]), out[SPEED])
         return out
 
     def start(self) -> dict:

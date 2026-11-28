@@ -23,7 +23,7 @@ It answers two questions before any floor time (docs/explorer.md):
 from __future__ import annotations
 
 import argparse
-from dataclasses import replace
+from dataclasses import dataclass, replace
 import json
 import math
 import sys
@@ -49,12 +49,17 @@ CONTROL_DT = eval_gap.CONTROL_DT
 
 
 def run(track, calibration, car_id, *, minutes, seed=1, rules=None, fence=None, geometry=None,
-        grip_scale=None, use_pose=True):
+        grip_scale=None, use_pose=True, faults=None):
     """Drive ``minutes`` of simulated time with the explorer tuning gap_follow.
 
     Returns (report, recording). The recording holds 40 Hz arrays of the
     commands and the true speed and turn rate, for the fitter.
+
+    ``faults`` (a Faults) spoils what the car's sensors report, never the
+    plant: the verdicts (contact, clearance) still come from the true state.
     """
+    faults = faults or Faults()
+    rng = np.random.default_rng(seed + 1000)
     plant = eval_gap.make_plant(track, seed, calibration=calibration, car_id=car_id, max_laps=1000)
     line = plant.env.unwrapped.track.raceline
     obs, _ = plant.reset(np.array([[line.xs[0], line.ys[0], line.yaws[0]]], dtype=float))
@@ -78,28 +83,32 @@ def run(track, calibration, car_id, *, minutes, seed=1, rules=None, fence=None, 
     steps = int(round(minutes * 60.0 / CONTROL_DT))
     rec = {k: [] for k in ('t', 'steer', 'speed_cmd', 'speed', 'yaw_rate', 'max_speed', 'max_lateral',
                            'min_speed')}
-    contact_steps, min_clear, applied = 0, math.inf, []
+    contact_steps, min_clear, applied, contacts = 0, math.inf, [], []
     info = {'lap_counts': [0]}
     for step in range(steps):
         ego = obs['agent_0']
         truth = plant.truth(0)
         state = np.asarray(ego['std_state'], dtype=float)
-        steering, speed_cmd = ctrl.command(ego['scan'], float(state[3]), step,
+        scan = faults.scan(ego['scan'], rng)
+        steering, speed_cmd = ctrl.command(scan, float(state[3]), step,
                                            horizontal_accel=0.0, lb_pressed=True,
                                            fused_speed=float(truth[3]), yaw_rate=float(state[5]),
                                            measured_steering=None)
         now = step * CONTROL_DT
         if step % 2 == 0:  # the node's 20 Hz
-            margin = path_stop_margin(ego['scan'], _Lidar.angle_min, _Lidar.angle_increment,
-                                      speed=float(state[3]), steering=steering, **geometry)
-            room = straight_room(ego['scan'], _Lidar.angle_min, _Lidar.angle_increment,
+            seen_speed = float(state[3]) + faults.speed_sigma * rng.standard_normal()
+            seen_yaw = float(state[5]) + faults.yaw_sigma * rng.standard_normal()
+            margin = path_stop_margin(scan, _Lidar.angle_min, _Lidar.angle_increment,
+                                      speed=seen_speed, steering=steering, **geometry)
+            room = straight_room(scan, _Lidar.angle_min, _Lidar.angle_increment,
                                  half_width=geometry['half_width'], lidar_x=geometry['lidar_x'],
                                  front_reach=geometry['front_reach'])
             # The pose SLAM would give on the car: here the plant's true one.
-            pose = (float(truth[0]), float(truth[1]), float(truth[4])) if use_pose else None
+            pose = (faults.pose((float(truth[0]), float(truth[1]), float(truth[4])), now, rng)
+                    if use_pose else None)
             out = conductor.update(Inputs(
-                now=now, lb_held=True, speed=float(state[3]), steering=steering,
-                yaw_rate=float(state[5]), stop_margin=margin, voltage=None,
+                now=now, lb_held=True, speed=seen_speed, steering=steering,
+                yaw_rate=seen_yaw, stop_margin=margin, voltage=None,
                 safety_state=ctrl.stop_reason if ctrl.stopped else 'gap_follow',
                 speed_cmd=float(speed_cmd), pose=pose, straight_room=room))
             if out is not None:
@@ -120,6 +129,9 @@ def run(track, calibration, car_id, *, minutes, seed=1, rules=None, fence=None, 
             min_clear = min(min_clear, clear)
         if plant.wall_contacts():
             contact_steps += 1
+            if len(contacts) < 50:
+                contacts.append({'t': round(now, 2), 'speed': round(float(after[3]), 2),
+                                 'setting': {k: ctrl.p[k] for k in (SPEED, LATERAL, MIN_SPEED)}})
         if done or conductor.done:
             break
     plant.close()
@@ -127,9 +139,47 @@ def run(track, calibration, car_id, *, minutes, seed=1, rules=None, fence=None, 
     sim_seconds = now if conductor.done else steps * CONTROL_DT
     report.update({'track': track, 'seed': seed, 'sim_seconds': round(sim_seconds, 1),
                    'laps': float(info['lap_counts'][0]), 'contact_steps': contact_steps,
+                   'contacts': contacts,
                    'min_chassis_clearance_m': round(min_clear, 3) if math.isfinite(min_clear) else None,
                    'applied': applied})
     return report, {k: np.asarray(v, float) for k, v in rec.items()}
+
+
+@dataclass(frozen=True)
+class Faults:
+    """What can go wrong with the car's sensors, for stress runs.
+
+    scan_sigma: Gaussian range noise (m) on every beam. dropout: share of
+    beams with no echo, drawn fresh each scan, reading
+    ``dropout_value`` (NaN; +inf would claim open space). speed_sigma,
+    yaw_sigma: noise on the speed (m/s) and turn rate (rad/s) the explorer
+    reads. pose_drift: SLAM pose error growing at this many m/s along x, with
+    yaw drifting at pose_yaw_drift rad/s. pose_gaps: (start, end) seconds with
+    no pose (SLAM lost)."""
+    scan_sigma: float = 0.0
+    dropout: float = 0.0
+    speed_sigma: float = 0.0
+    yaw_sigma: float = 0.0
+    pose_drift: float = 0.0
+    pose_yaw_drift: float = 0.0
+    pose_gaps: tuple = ()
+    dropout_value: float = math.nan   # how a beam with no echo reads (urg_node: NaN)
+
+    def scan(self, ranges, rng):
+        if not (self.scan_sigma or self.dropout):
+            return ranges
+        out = np.asarray(ranges, float).copy()
+        if self.scan_sigma:
+            out = np.maximum(out + self.scan_sigma * rng.standard_normal(out.shape), 0.02)
+        if self.dropout:
+            out[rng.random(out.shape) < self.dropout] = self.dropout_value
+        return out
+
+    def pose(self, pose, now, rng):
+        if any(a <= now < b for a, b in self.pose_gaps):
+            return None
+        x, y, yaw = pose
+        return (x + self.pose_drift * now, y, yaw + self.pose_yaw_drift * now)
 
 
 FIT_NAMES = ('surface_friction', 'steering_delay_ticks', 'speed_loop_brake_max')
@@ -182,6 +232,7 @@ def main(argv=None) -> int:
         report['fit'] = {'windows': n, 'values': result.values,
                          'truth': {k: getattr(truth, k) for k in result.values},
                          'range_90': result.intervals,
+                         'not_learned': result.unpinned,
                          'cost_before': round(result.cost_before, 4),
                          'cost_after': round(result.cost_after, 4),
                          'held_back_before': round(result.holdout_before, 4),

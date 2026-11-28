@@ -51,6 +51,9 @@ car_explorer:
     brake_gap_sec: 20.0     # s of driving between stop tests
     # --- Learning the course: one gentle lap first, when a pose is available.
     learn_timeout_sec: 90.0 # s; no lap closed by then, carry on with the scan alone
+    # s: if gap_follow does not answer a setting within this, the session stops
+    # and gap_follow is put back on at most its own values.
+    call_timeout_sec: 1.0
     pose_frame: map         # SLAM's frame; the course map needs a fixed frame
     base_frame: base_link
     # --- What the fit needs: seconds of driving that teach each number.

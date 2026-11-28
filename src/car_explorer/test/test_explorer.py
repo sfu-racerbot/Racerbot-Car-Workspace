@@ -625,3 +625,64 @@ def test_a_step_that_overshoots_the_top_lands_exactly_on_it():
     while (s := lad.raise_one()) is not None:
         speeds.append(s[SPEED])
     assert speeds == pytest.approx([2.0, 2.7, 3.4, 4.1, 4.8, 5.0], abs=1e-9)  # m/s
+
+
+# --- ending the session: abort and what gap_follow is left on ---------------------------
+
+OWN = {MIN_SPEED: 1.429, SPEED: 3.0, LATERAL: 2.0}   # gap_follow's own, read at start
+
+
+def test_an_abort_stops_every_raise_and_test_and_is_reported():
+    c = stopper()
+    c.abort(1.0, 'gap_follow refused max_speed')
+    assert c.done and c.done_reason == 'stopped: gap_follow refused max_speed'
+    # Clean, fast, straight driving with room: it would have raised or stop-tested.
+    assert drive(c, 30.0, t0=1.0, speed=3.0, speed_cmd=3.0, stop_margin=5.0)[0] == []
+    assert [e['kind'] for e in c.coverage.events] == ['abort']
+
+
+def test_an_abort_during_a_stop_test_is_left_on_the_ladder_not_the_test():
+    c = Conductor(Fence(), Rules(**{**NO_NEEDS, 'need_braking_sec': 4.0, 'brake_gap_sec': 0.0,
+                                    'brake_min_speed': 2.5}), OWN)
+    c.start()
+    applied, t = drive(c, 0.1, speed=3.0, speed_cmd=3.0, stop_margin=5.0)
+    assert applied[0][SPEED] == 0.5                          # a stop test is running
+    c.abort(t, 'gap_follow did not answer')
+    assert c.leave_setting() == {SPEED: 2.0, LATERAL: 1.5, MIN_SPEED: 1.429}
+
+
+def test_leaving_never_raises_above_gap_follows_own_or_the_ladder():
+    c = Conductor(Fence(), Rules(**NO_NEEDS), {MIN_SPEED: 1.429, SPEED: 1.8, LATERAL: 3.0})
+    c.start()
+    # Own max_speed 1.8 is under the ladder's 2.0; own cornering 3.0 is over its 1.5.
+    # min_speed 1.429 fits under 1.8.
+    assert c.leave_setting() == {SPEED: 1.8, LATERAL: 1.5, MIN_SPEED: 1.429}
+    c = Conductor(Fence(), Rules(**NO_NEEDS), {MIN_SPEED: 1.9, SPEED: 1.2})
+    c.start()
+    # min_speed never above max_speed; cornering unknown, so the ladder's.
+    assert c.leave_setting() == {SPEED: 1.2, LATERAL: 1.5, MIN_SPEED: 1.2}
+
+
+def test_leaving_after_a_session_that_raised_and_backed_off_takes_the_lower():
+    c = Conductor(Fence(), Rules(**{**NO_NEEDS, 'segment_sec': 2.0}), OWN)
+    c.start()
+    _, t = drive(c, 9.0)                  # four raises: speed 3.0, cornering 2.0
+    assert {k: c.applied[k] for k in (SPEED, LATERAL)} == {SPEED: 3.0, LATERAL: 2.0}
+    _, t = drive(c, 2.1, t0=t)            # a fifth: speed 3.5, over gap_follow's own 3.0
+    assert c.applied[SPEED] == 3.5
+    assert c.leave_setting() == {SPEED: 3.0, LATERAL: 2.0, MIN_SPEED: 1.429}
+
+
+@pytest.mark.parametrize('key', [MIN_SPEED, SPEED, LATERAL])
+@pytest.mark.parametrize('bad', [math.nan, math.inf, -0.1])
+def test_a_malformed_baseline_is_refused(key, bad):
+    with pytest.raises(ConfigError, match=f'baseline {key}'):
+        Conductor(Fence(), Rules(), {key: bad})
+
+
+def test_leaving_never_applies_a_raise_still_waiting_for_a_straight():
+    c = Conductor(Fence(), Rules(**{**NO_NEEDS, 'segment_sec': 2.0}), OWN)
+    c.start()
+    drive(c, 2.5, steering=0.2)          # a raise is due, but the car is turning
+    assert c.pending == {SPEED: 2.5, LATERAL: 1.5} and c.applied[SPEED] == 2.0
+    assert c.leave_setting() == {SPEED: 2.0, LATERAL: 1.5, MIN_SPEED: 1.429}

@@ -34,7 +34,7 @@ plant, with no ROS.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 import math
 
 import numpy as np
@@ -97,6 +97,7 @@ class FitResult:
     holdout_before: float | None = None  # score on the held-back windows
     holdout_after: float | None = None
     intervals: dict = None      # name -> (low, high) 90% range, from ``interval``
+    unpinned: dict = field(default_factory=dict)  # name -> why the session did not pin it
 
 
 def check_names(names) -> list:
@@ -301,15 +302,34 @@ def interval(grid, errors, *, whole=False, resamples: int = 400, level: float = 
     return best, float(np.quantile(draws, tail)), float(np.quantile(draws, 1 - tail))
 
 
+def pinned(grid, best, low, high, value, name) -> str | None:
+    """Why a profile did not pin ``name`` down, or None if it did.
+
+    The range reaching the edge of the profiled grid means the lowest error
+    may lie beyond it (or the error is flat there: the session holds nothing
+    that depends on this number, as braking on a floor too slippery to brake
+    hard on). A fitted value well outside its own range means the search and
+    the profile disagree. Either way the number was not learned."""
+    lo_edge, hi_edge = grid[0], grid[-1]
+    bound_lo, bound_hi, whole = PARAMETERS[name]
+    step = (hi_edge - lo_edge) / max(len(grid) - 1, 1)
+    if (low <= lo_edge and lo_edge > bound_lo) or (high >= hi_edge and hi_edge < bound_hi):
+        return (f'its lowest error is at the edge of the values tried '
+                f'({lo_edge:g} to {hi_edge:g}): flat, or beyond them')
+    if not (low - step <= value <= high + step):
+        return f'the fitted {value:g} is outside its own 90% range ({low:g} to {high:g})'
+    return None
+
+
 def polish(calibration, windows, names, *, workers: int = 1, **kw):
     """One pass over the named numbers: profile each around its value, move it
     to the profile's lowest point when that lowers the score, and keep the 90%
     range from the same profile. A global search stops on a coarse grid; this
     puts each number where its own profile says, so it lies inside its range.
-    Returns (calibration, cost, {name: (low, high)})."""
+    Returns (calibration, cost, {name: (low, high)}, {name: why not pinned})."""
     current = calibration
     best_cost = cost(current, windows)
-    ranges = {}
+    ranges, unpinned = {}, {}
     for name in check_names(names):
         grid = profile_grid(current, name)
         best, low, high = interval(grid, profile(current, windows, name, grid, workers=workers),
@@ -319,7 +339,10 @@ def polish(calibration, windows, names, *, workers: int = 1, **kw):
         if moved_cost < best_cost:
             current, best_cost = moved, moved_cost
         ranges[name] = (low, high)
-    return current, best_cost, ranges
+        why = pinned(grid, best, low, high, getattr(current, name), name)
+        if why:
+            unpinned[name] = why
+    return current, best_cost, ranges, unpinned
 
 
 def intervals(calibration, windows, names, *, workers: int = 1, **kw) -> dict:
@@ -400,14 +423,14 @@ def fit(calibration, windows, names, *, maxiter: int = 30, popsize: int = 8,
     after = cost(fitted, windows)
     if after > before:  # never hand back something worse than the start
         fitted, values, after = calibration, {n: getattr(calibration, n) for n in names}, before
-    ranges = None
+    ranges, unpinned = None, {}
     if with_intervals:
-        fitted, after, ranges = polish(fitted, windows, names, workers=workers)
+        fitted, after, ranges, unpinned = polish(fitted, windows, names, workers=workers)
         values = {n: getattr(fitted, n) for n in names}
     at_bound = [n for n in names
                 if math.isclose(values[n], PARAMETERS[n][0]) or math.isclose(values[n], PARAMETERS[n][1])]
     out = FitResult(values, before, after, sensitivity(fitted, names, windows, after),
-                    at_bound, int(result.nfev), intervals=ranges)
+                    at_bound, int(result.nfev), intervals=ranges, unpinned=unpinned)
     if held:
         out.holdout_before, out.holdout_after = cost(calibration, held), cost(fitted, held)
     return out

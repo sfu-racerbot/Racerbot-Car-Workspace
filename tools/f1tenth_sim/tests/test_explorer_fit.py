@@ -83,6 +83,55 @@ def test_every_planted_number_is_pinned_down_by_the_data():
         assert rise > 0.02, name
 
 
+def test_a_session_that_pins_every_number_reports_none_unpinned():
+    _, _, result = planted_fit()
+    assert result.unpinned == {}
+
+
+@lru_cache(maxsize=None)
+def slippery_braking_fit():
+    """Grip 0.30 (tyres give about 2.9 m/s^2) under a 4.0 m/s^2 braking ceiling:
+    the tyres slide before the brakes reach it, so no recording can show it.
+    This is the case the stress sweep caught being reported as 4.99 with a
+    90% range of 2.99 to 2.99."""
+    from run_analysis.fit_sim import simulate_commands
+    base = calibration_for_car(PLANTED_CAR)
+    truth = replace(base, surface_friction=0.30, speed_loop_brake_max=4.0)
+    t, cmd = explorer_commands()
+    v, yaw = simulate_commands(cmd, truth, initial_speed=0.0)
+    windows = ef.windows_from_series(t, cmd[:, 0], cmd[:, 1], v, yaw,
+                                     np.ones(len(t), bool), horizon=2.0, spacing=2.0)
+    return ef.fit(base, windows, ['surface_friction', 'speed_loop_brake_max'],
+                  maxiter=12, popsize=6, workers=4, with_intervals=True)
+
+
+def test_braking_that_the_tyres_never_reach_is_reported_as_not_learned():
+    result = slippery_braking_fit()
+    assert 'speed_loop_brake_max' in result.unpinned
+    # Grip is still learned from the same session.
+    assert 'surface_friction' not in result.unpinned
+    assert result.values['surface_friction'] == pytest.approx(0.30, rel=0.10)  # 10% of grip
+
+
+GRID = [2.0, 2.5, 3.0, 3.5, 4.0]      # speed_loop_brake_max, search range 1.0 to 8.0
+
+
+@pytest.mark.parametrize('best, low, high, value, pinned', [
+    (3.0, 2.6, 3.4, 3.0, True),        # inside, away from both edges
+    (2.0, 2.0, 2.4, 2.0, False),       # range reaches the low edge (2.0 > bound 1.0)
+    (4.0, 3.6, 4.0, 4.0, False),       # range reaches the high edge (4.0 < bound 8.0)
+    (3.0, 2.6, 3.4, 3.95, False),      # value more than one grid step (0.5) above the range
+    (3.0, 2.6, 3.4, 3.85, True),       # within one grid step: grid rounding, not a disagreement
+])
+def test_pinned_closed_form(best, low, high, value, pinned):
+    assert (ef.pinned(GRID, best, low, high, value, 'speed_loop_brake_max') is None) == pinned
+
+
+def test_reaching_an_edge_that_is_the_search_bound_is_still_pinned():
+    # A delay grid that starts at 0 ticks, the bound: a range down to 0 is an answer.
+    assert ef.pinned([0, 1, 2], 0, 0, 1, 0, 'steering_delay_ticks') is None
+
+
 @pytest.mark.parametrize('name', sorted(ef.FIXED))
 def test_measured_numbers_are_refused(name):
     with pytest.raises(ValueError, match='measured, never fitted'):

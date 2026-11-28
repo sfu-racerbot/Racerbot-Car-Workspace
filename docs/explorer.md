@@ -54,14 +54,18 @@ It writes a report to `~/.ros/car_explorer/<time>.json`. The report holds the li
 
 It also publishes the report on `/car_explorer/status`. Every change it makes is also in the run's bag, on `/parameter_events`, which bringup's recorder already saves.
 
-Releasing LB pauses it: nothing counts and nothing rises until LB is held again. When it exits, gap follow keeps the last setting it applied; restart gap follow to return to the shipped settings.
+Releasing LB pauses it: nothing counts and nothing rises until LB is held again.
+
+When the session ends, or you press Ctrl+C, it puts gap follow back on its own shipped values or the explorer's current ones, whichever is lower. It never raises anything on the way out, and never leaves a stop test running.
+
+If gap follow refuses a setting or does not answer within 1 s, the explorer stops the session the same way, because it no longer knows what gap follow is running.
 
 ## Safety
 
 - **LB is still the stop.** The explorer does not touch the [deadman](glossary.md#deadman) (the rule that the car moves only while LB is held). Releasing LB stops the car, because gap follow refuses to drive without it.
 - **gap follow's own braking is unchanged.** Its time-to-collision brake (0.30 s) and clearance stops still decide when the car brakes. The explorer's 3 cm margin only decides when to lower the settings. Loosening gap follow's braking is not part of this and would mean touching walls.
 - **A stop test only ever slows the car.** It lowers `max_speed` and `min_speed`; gap follow keeps steering and braking as usual. Any limit sign or a low battery during a test puts both back at once.
-- **If the explorer crashes during a stop test, gap follow stays at 0.5 m/s.** Release LB and restart gap follow.
+- **If the explorer is killed outright during a stop test, gap follow stays at 0.5 m/s.** Ctrl+C is handled; a hard kill or a crash is not. Release LB and restart gap follow.
 - **No steering tests.** The simulator tried raising gap follow's steering gain to make quick steering flicks. At 2.5 the simulated car hit a wall. Ordinary gap follow driving already holds enough quick steering for the fit.
 - **Test order, never skip ahead:** simulator, then wheels off the ground, then the floor at low speed in open space. [writing-your-own-node.md](writing-your-own-node.md#testing-before-its-on-wheels).
 - **It looks for limits on purpose.** Expect slides and hard stops. Run it only on an open course with nobody standing near the walls.
@@ -170,7 +174,27 @@ Read it like this:
 
 - **Held-back score:** it should fall about as much as the fit score. If it barely falls, the fit is learning the session's quirks, not the car.
 - **90% range:** a wide range means the session did not pin that number down. Drive another session; the explorer collects more of whatever the ledger says is short.
+- **`unpinned`:** a number listed here was not learned this session, with the reason. Do not use it. The usual case is braking on a floor too slippery to brake hard on: the tyres slide first, so nothing in the recording depends on the brakes' ceiling.
 - **Grip change:** `True` means the floor changed during the session, for example it got dustier. Fit the two halves separately rather than trusting one number for both.
+
+## How hard it was tested
+
+Simulator stress runs, 2026-11-28, with `explore_sim.py`'s `Faults` (all car 2, 8 simulated minutes each unless noted). Wall contact is the plant's own chassis check.
+
+| What was varied | Runs | Wall contact | Fit |
+|---|---|---|---|
+| Courses: four saved SFU maps, five indoor layouts, two narrow corridors, two others | 13 | none | not run |
+| Grip 0.30 to 0.70, braking 2.0 to 4.0 m/s², steering delay +0 to +3 ticks | 8 | none | grip within 1%, delay exact, braking within 1% |
+| Grip 0.30 with braking 4.0 | 1 | none | braking marked not learned (the tyres slide first) |
+| SLAM pose drifting 1 cm/s and lost twice, or no SLAM at all | 6 | none | not run |
+| Range noise 1 to 4 cm, speed and turn-rate noise, 0.2% or 20% of beams missing | 12 | none | grip and braking within 1%, delay exact (one run fitted) |
+| Three random seeds | 3 | none | not run |
+
+What it does not cover:
+
+- **Missing LiDAR beams.** At 5% of beams missing (25,000 times the rate measured on car 2), gap follow itself scrapes walls at walking pace, with the explorer on or off. At realistic rates there was no contact. That is a gap follow matter, outside the explorer.
+- **Heavy sensor noise.** With that much noise it runs no stop tests, because it never sees a clean straight with room. It does not learn braking that session rather than test without room.
+- **The ROS node itself.** The service calls, the timeout and the exit reset have not run on a real ROS install. The wheels-off test is where they are first seen working.
 
 ## What the fit can and cannot learn
 
