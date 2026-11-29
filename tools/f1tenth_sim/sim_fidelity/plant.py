@@ -133,6 +133,17 @@ def lidar_mount_x(profile: FidelityProfile, calibration: CarCalibration, params)
     return calibration.lidar_offset_x - float(params.lr)
 
 
+def state_poses_from_base_link(poses, lr: float) -> np.ndarray:
+    """Recorded (x, y, yaw) poses of base_link, the rear axle, as gym's ST reset poses (the centre of
+    gravity, lr ahead along the heading). SLAM and the particle filter report base_link; reset() and
+    truth() are gym's CoG."""
+    poses = np.array(poses, dtype=float, ndmin=2)
+    out = poses.copy()
+    out[:, 0] += lr * np.cos(poses[:, 2])
+    out[:, 1] += lr * np.sin(poses[:, 2])
+    return out
+
+
 def env_components(
     profile: FidelityProfile,
     calibration: CarCalibration | None = None,
