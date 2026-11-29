@@ -191,8 +191,10 @@ def test_car_scan_raycast_sees_other_car(make_bridge):
     # oracle: bottom straight of indoor_oval runs along +x at y=-3.2 m.
     b.reset(poses=[[2.0, -3.2, 0.0], [0.0, -3.2, 0.0]])
     beam = sim.LIDAR_BEAMS // 2
-    # oracle: ray meets the centred other box's rear face, measured from LiDAR.
-    assert b.scan(1)[beam] == pytest.approx(2.0-sim.LIDAR_OFFSET_X-sim.CAR_LENGTH/2, abs=0.05)  # m, 5 sigma
+    # oracle: ray meets the centred other box's rear face, measured from LiDAR. The poses are gym's CoG;
+    # the scanner is LIDAR_OFFSET_X ahead of the rear axle, which is lr = WHEELBASE / 2 behind the CoG.
+    lidar_from_cog = sim.LIDAR_OFFSET_X - sim.WHEELBASE / 2
+    assert b.scan(1)[beam] == pytest.approx(2.0-lidar_from_cog-sim.CAR_LENGTH/2, abs=0.05)  # m, 5 sigma
     b.reset(poses=[[-2.0, -3.2, 0.0], [0.0, -3.2, 0.0]])
     assert b.scan(1)[beam] > 3.0  # m, wall beyond former obstacle
 
