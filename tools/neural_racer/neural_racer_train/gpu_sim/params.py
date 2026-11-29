@@ -28,7 +28,12 @@ class CarParams:
     mu: float = 0.55
     C_Sf: float = 4.718
     C_Sr: float = 5.4562
+    # The real distance between the axles: lf, lr, the tyres and the grip limit use it.
     wheelbase: float = 0.36
+    # The wheelbase the car's steering commands refer to (CarCalibration.wheelbase): a command of
+    # angle a means a circle of radius command_wheelbase / tan(a). None = the same as wheelbase.
+    # steering_max_left/right below are real wheel angles on `wheelbase`.
+    command_wheelbase: float | None = None
     cog_front_fraction: float = 0.5
     h: float = 0.074
     m: float = 3.74
@@ -40,6 +45,10 @@ class CarParams:
     gym_v_min: float = -5.0            # gym stock; sets pid_accl's gain, see calibration.py
     gym_v_max: float = 20.0
     # FidelityPlant's actuation layer
+    # True speed per unit of commanded speed, and what /odom reads per unit of true speed
+    # (CarCalibration.speed_command_scale / odom_speed_scale; car 2's are measured).
+    speed_command_scale: float = 1.0
+    odom_speed_scale: float = 1.0
     speed_max: float = CAR1_OVERRIDES['speed_max']
     speed_min: float = CAR1_OVERRIDES['speed_min']
     servo_gain: float = 15.0
@@ -68,6 +77,10 @@ class CarParams:
     imu_delay_ticks: int = 1           # ESTIMATED until P0.5
     imu_gyro_bias: float = 0.005
 
+    def __post_init__(self):
+        if self.command_wheelbase is None:
+            object.__setattr__(self, 'command_wheelbase', self.wheelbase)
+
     @property
     def lf(self) -> float:
         return self.wheelbase * self.cog_front_fraction
@@ -85,13 +98,17 @@ def from_calibration(car_id: str | None = None) -> CarParams:
     """Resolve the same base car as the CPU referee; never guess a profile."""
     from neural_racer_train.fidelity import calibration_module
     cal = calibration_module().calibration_for_car(car_id)
+    # FidelityPlant runs the physics on the real axles (physical_wheelbase) and turns each command
+    # into the real wheel angle that drives the same circle (CarCalibration.physical_steering).
+    physical, to_wheel = cal.physical_wheelbase, cal.physical_steering
     return CarParams(
         mu=cal.surface_friction, C_Sf=cal.cornering_stiffness_front,
-        C_Sr=cal.cornering_stiffness_rear, wheelbase=cal.wheelbase,
+        C_Sr=cal.cornering_stiffness_rear, wheelbase=physical, command_wheelbase=cal.wheelbase,
         cog_front_fraction=cal.cog_front_fraction, h=cal.cog_height, m=cal.mass,
         I=cal.yaw_inertia, steering_rate_max=cal.steering_rate_max,
-        steering_max_left=cal.steering_max_left, steering_max_right=cal.steering_max_right,
+        steering_max_left=to_wheel(cal.steering_max_left), steering_max_right=to_wheel(cal.steering_max_right),
         speed_min=cal.speed_min, speed_max=cal.speed_max,
+        speed_command_scale=cal.speed_command_scale, odom_speed_scale=cal.odom_speed_scale,
         servo_gain=cal.steering_servo_gain, steer_delay_ticks=cal.steering_delay_ticks,
         speed_delay_ticks=cal.speed_delay_ticks,
         speed_loop_accel_gain=cal.speed_loop_accel_gain, speed_loop_accel_max=cal.speed_loop_accel_max,

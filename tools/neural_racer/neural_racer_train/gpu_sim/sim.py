@@ -184,6 +184,13 @@ class BatchedRaceSim:
         yaw = self.x[..., 4]
         return self.x[..., 0] - lr * torch.cos(yaw), self.x[..., 1] - lr * torch.sin(yaw), yaw
 
+    def _body_centre(self):
+        """Chassis centres: midway between the axles, as FidelityPlant puts them
+        (collision_body_center_x = physical_wheelbase / 2 from the rear axle), not at the CoG."""
+        fwd = (self.p.wheelbase / 2 - self.p.lr).view(-1, 1)
+        yaw = self.x[..., 4]
+        return self.x[..., 0] + fwd * torch.cos(yaw), self.x[..., 1] + fwd * torch.sin(yaw)
+
     def _scan(self):
         yaw = self.x[..., 4]
         fwd = (self.p.lidar_offset_x - self.p.lr).view(-1, 1)
@@ -191,7 +198,8 @@ class BatchedRaceSim:
         oy = self.x[..., 1] + fwd * torch.sin(yaw)
         hx = torch.full_like(ox, self.car.body_length / 2)
         hy = torch.full_like(ox, self.car.body_width / 2)
-        cars = (self.x[..., 0], self.x[..., 1], yaw, hx, hy, self.active)
+        bx, by = self._body_centre()
+        cars = (bx, by, yaw, hx, hy, self.active)
         r = lidar.cast(self.pool, self.slot, ox, oy, yaw, self.angles, cars,
                        cast_limit=self.cast_limit, iters=self.cast_iters)
         return lidar.add_noise(r, self.p.lidar_noise_std, self.p.lidar_dropout_rate, self.gen, RANGE_MAX)
@@ -199,7 +207,7 @@ class BatchedRaceSim:
     def _push_sensors(self, mask=None):
         enc, valid = ot.pool_scan(self.scan_now, RANGE_MIN, RANGE_MAX)
         n = torch.randn(self.E, self.C, generator=self.gen, device=self.device)
-        speed = self.x[..., 3] * (1.0 + n * self.p.odom_speed_noise.view(-1, 1))
+        speed = self.x[..., 3] * self.p.odom_speed_scale.view(-1, 1) * (1.0 + n * self.p.odom_speed_noise.view(-1, 1))
         # The delay line is shared by every env: only a real tick may advance it.
         # A reset env's first entry is its (zeroed) held sample, undelayed.
         imu = self.imu_delay.push(self.imu_held) if mask is None else self.imu_held
@@ -359,10 +367,11 @@ class BatchedRaceSim:
         yaw = self.x[..., 4]
         hx = torch.full_like(yaw, self.car.body_length / 2)
         hy = torch.full_like(yaw, self.car.body_width / 2)
-        wall = contact.wall_contact(self.pool, self.slot, self.x[..., 0], self.x[..., 1], yaw, hx, hy) & self.active
+        cx, cy = self._body_centre()
+        wall = contact.wall_contact(self.pool, self.slot, cx, cy, yaw, hx, hy) & self.active
         vx = self.x[..., 3] * torch.cos(yaw + self.x[..., 6])
         vy = self.x[..., 3] * torch.sin(yaw + self.x[..., 6])
-        touch, fault = contact.car_contacts(self.x[..., 0], self.x[..., 1], yaw, vx, vy, hx, hy, self.active)
+        touch, fault = contact.car_contacts(cx, cy, yaw, vx, vy, hx, hy, self.active)
 
         bx, by, _ = self._rear_axle()
         idx, s, _ = race_mod.project(self.pool, self.slot, self.x[..., 0], self.x[..., 1], self.race.idx)
