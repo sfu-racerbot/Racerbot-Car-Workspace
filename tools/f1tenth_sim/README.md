@@ -108,6 +108,7 @@ The good news from re-running with working detection: **`gap_solo` and
 | 11 | This car's speed loop, fitted to a run | — | accelerates harder than it brakes, as the real car does; gym's `pid_accl` braked 4× harder than it accelerated (2026-10-20, below) |
 | 12 | Gym's collision response switched off | — | gym rotated a car it judged collided to heading 0; two cars ended up lapping backwards (2026-10-20, below) |
 | 13 | Real maps as tracks | — | `track_import.py`: any occupancy map → gym track, centreline found automatically ([docs/run-analysis.md](../../docs/run-analysis.md#adding-a-map-to-the-simulator)) |
+| 14 | Cars stop at walls (ROS simulator only) | — | `contact_stop`: a step that would put a real chassis into a wall or another car is undone and the car stopped there, instead of driving through. Off in this harness's profiles, on in `racerbot_sim`'s bridge (2026-11-29, `tests/test_contact_stop.py`) |
 
 ### 2. A friction circle (`grip.py`)
 

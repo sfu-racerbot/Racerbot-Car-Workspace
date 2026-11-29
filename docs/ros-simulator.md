@@ -649,3 +649,5 @@ In the older harness that turned two cars round to lap backwards, so
 
 Either way, `racerbot_sim` samples the padded body against the occupancy
 grid itself (`SimBridge.body_contact`) and treats off-map as contact. `SimBridge.car_contact` checks car-to-car overlap. These checks, not gym's flag, supply the race contact verdict.
+
+With `physics:=calibrated`, a car also **stops at a wall** instead of driving through it. If a simulation step would put the real chassis into a wall or another car, the bridge puts the car back where it was at the start of that step, with zero speed. The car can still back away or steer off. This is a stop, not a bounce: nobody has measured how car 2 slides or bounces off a wall, so the simulator does not guess. The setting is `contact_stop` in [tools/f1tenth_sim/sim_fidelity/plant.py](../tools/f1tenth_sim/sim_fidelity/plant.py). While the car is held against the wall, `body_contact` stays true, so the contact counters in `/sim/status` keep counting.

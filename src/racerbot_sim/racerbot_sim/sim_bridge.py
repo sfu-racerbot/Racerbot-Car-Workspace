@@ -18,7 +18,7 @@ from the real car.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import math
 import os
 from pathlib import Path
@@ -313,7 +313,10 @@ class SimBridge:
             calibration = with_floor(config.floor or None, calibration_for_car(profile.id))
             if config.floor and FLOORS[config.floor].measured_car != profile.id:
                 raise ValueError(f'floor {config.floor} was not measured on {profile.id}')
-            physics_profile = PROFILES['plant']  # The bridge owns the ROS sensor models.
+            # The bridge owns the ROS sensor models. A whole stack keeps driving after a
+            # contact, so a car must stop at a wall or a car rather than pass through it
+            # (FidelityProfile.contact_stop in tools/f1tenth_sim/sim_fidelity/plant.py).
+            physics_profile = replace(PROFILES['plant'], contact_stop=True)
             components = env_components(physics_profile, calibration)
         else:
             components = dict(

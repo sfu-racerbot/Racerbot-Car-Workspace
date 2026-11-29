@@ -55,6 +55,13 @@ class FidelityProfile:
         speed_loop_model: drive speed with this car's measured, asymmetric
             speed loop (CarCalibration.speed_loop_*) instead of gym's
             ``pid_accl``, which brakes four times harder than it accelerates.
+        contact_stop: a move that would put a real chassis into a wall or
+            another car is undone and the car stopped there, so it cannot
+            drive through (``_stop_contacts``). Needs ``body_collisions``.
+            Off in every profile here, where a run is judged on its first
+            contact and some checks measure the dynamics on a hard turn that
+            crosses a wall; racerbot_sim's bridge turns it on, since a whole
+            stack keeps running after a contact.
     """
 
     name: str
@@ -66,6 +73,7 @@ class FidelityProfile:
     sensor_error: bool
     body_collisions: bool
     speed_loop_model: bool = False
+    contact_stop: bool = False
 
 
 PROFILES: dict[str, FidelityProfile] = {
@@ -334,6 +342,16 @@ class FidelityPlant:
         self._distance_transform = distance_transform
         self._contact_dt = self._load_contact_walls()
 
+        # Contacts found, and undone, inside the last gym step (_stop_contacts): every car
+        # for the observation, and the wall ones for wall_contacts().
+        self._stopped: set[int] = set()
+        self._stopped_at_wall: set[int] = set()
+        self.contact_stops = 0
+        if profile.contact_stop:
+            if not profile.body_collisions:
+                raise ValueError("contact_stop needs body_collisions")
+            self._install_contact_stop()
+
     def _load_contact_walls(self):
         """A distance field of ``<map>_contact.png``, if the track has one; else None.
 
@@ -380,7 +398,10 @@ class FidelityPlant:
             options = {"states": states}
         obs, info = self.env.reset(options=options)
         self._contacted = set()
+        self._stopped = set()
+        self._stopped_at_wall = set()
         self.chassis_contact_steps = 0
+        self.contact_stops = 0
         for index in range(self.num_agents):
             self.steer_delays[index].reset()
             self.speed_delays[index].reset()
@@ -478,8 +499,11 @@ class FidelityPlant:
         )
 
     def wall_contacts(self) -> set[int]:
-        """Agents whose real chassis touches a wall now, judged on the contact walls when the track has them."""
-        return self._wall_contact()
+        """Agents whose real chassis touches a wall now, judged on the contact walls when the track has them.
+
+        With contact_stop, a car stopped at a wall this step counts too: it was put back just
+        clear of the wall it reached."""
+        return self._wall_contact() | self._stopped_at_wall
 
     def _wall_contact(self) -> set[int]:
         """Agents whose chassis has reached occupied space on the map.
@@ -553,12 +577,65 @@ class FidelityPlant:
                     touching.update((a, b))
         return touching
 
+    def _install_contact_stop(self) -> None:
+        """Wrap this environment's simulator step so a car cannot move into a wall or a car."""
+        simulator = self.env.unwrapped.sim
+        if simulator.state.state.shape[1] != 7:
+            raise ValueError("contact_stop needs the single-track state (x, y, steer, v, yaw, yaw rate, slip)")
+        gym_step = simulator.step
+
+        def step(control_inputs):
+            self._stopped_at_wall = set()
+            before = simulator.state.state.copy()
+            gym_step(control_inputs)
+            self._stop_contacts(before)
+
+        simulator.step = step
+
+    def _stop_contacts(self, before: np.ndarray) -> None:
+        """Undo this step's move for every car whose real chassis now touches a wall or a car.
+
+        Each such car goes back to where it was at the start of the step, with its speed, yaw
+        rate and slip angle zeroed and its steering angle kept, and the scans and gym's own
+        collision flags are rebuilt from the corrected poses. So a car stops at the wall rather
+        than driving into it, and can still reverse or steer away. Both cars of a touching
+        pair are stopped.
+
+        This is a stop, not a bounce: nothing here models how a real car deflects or slides
+        along a wall, which has not been measured on either car. Upstream's contact solver
+        (f1tenth_gym dev-features e60886d, ecab33f) does model it, on its own wall geometry.
+        """
+        walls = self._wall_contact()
+        hit = walls | self._chassis_contact()
+        if not hit:
+            return
+        simulator = self.env.unwrapped.sim
+        state = simulator.state
+        for index in hit:
+            restored = before[index].copy()
+            restored[3] = 0.0   # speed
+            restored[5] = 0.0   # yaw rate
+            restored[6] = 0.0   # slip angle
+            state.state[index] = restored
+            state.standard_state[index] = simulator.standard_state_fn(restored).astype(np.float32)
+            state.poses[index] = np.array([restored[0], restored[1], restored[4]], dtype=np.float32)
+            if simulator.config.simulation_config.compute_frenet_frame and simulator.track is not None:
+                state.frenet[index] = np.array(simulator.track.cartesian_to_frenet(
+                    float(restored[0]), float(restored[1]), float(restored[4])), dtype=np.float32)
+        if simulator.scan_enabled:
+            simulator._update_scans()
+        simulator._update_agent_collisions()
+        self._stopped |= hit
+        self._stopped_at_wall = walls
+        self.contact_stops += 1
+
     def _observe(self, obs: dict) -> dict:
         """Record ground truth, then hand back what the sensors would report."""
         degraded = dict(obs)
         contact: set[int] = set()
         if self.profile.body_collisions:
-            contact = self._wall_contact() | self._chassis_contact()
+            contact = self._wall_contact() | self._chassis_contact() | self._stopped
+        self._stopped = set()
         if contact:
             self.chassis_contact_steps += 1
             self._contacted |= contact
@@ -635,6 +712,8 @@ class FidelityPlant:
         report = {"fidelity_profile": self.profile.name}
         if self.profile.body_collisions:
             report["contact_steps"] = self.chassis_contact_steps
+        if self.profile.contact_stop:
+            report["contact_stops"] = self.contact_stops
         if self.profile.grip_envelope:
             report.update(self.grip[0].report())
         if self.profile.sensor_error:
