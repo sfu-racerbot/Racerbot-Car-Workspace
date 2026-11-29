@@ -78,8 +78,9 @@ def generate_launch_description():
                               description='Solo calibrated vehicle dynamics, or the original stock Gym.'),
         DeclareLaunchArgument('floor', default_value='',
                               description='Optional measured floor for the calibrated car.'),
-        DeclareLaunchArgument('measured_lidar_mount', default_value='false',
-                              description='Car 2 only: cast from its measured rear-axle-relative mount.'),
+        DeclareLaunchArgument('measured_lidar_mount', default_value='true',
+                              description='Cast the scan from the LiDAR\'s real place, ahead of the rear axle '
+                                          '(false: the old origin, lr too far forward).'),
         DeclareLaunchArgument('imu_fault', default_value='none'),
         DeclareLaunchArgument('car2_imu_fault', default_value='none'),
         DeclareLaunchArgument('drive_topic_prefix', default_value='',

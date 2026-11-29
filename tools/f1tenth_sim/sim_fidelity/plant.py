@@ -119,6 +119,20 @@ PROFILES: dict[str, FidelityProfile] = {
 DEFAULT_PROFILE = "car"
 
 
+def lidar_mount_x(profile: FidelityProfile, calibration: CarCalibration, params) -> float:
+    """The scanner's forward offset in gym's state frame.
+
+    ``calibration.lidar_offset_x`` is measured from the rear axle (``base_link``), but gym's
+    single-track state, which ``base_link_to_lidar_tf`` is applied to, is the centre of gravity, lr
+    ahead of the rear axle (simulator._build_scan_cache: "Leave LiDAR in the state frame"). Applied
+    as-is, the scan was cast from lr too far forward. Every caller here uses DynamicModel.ST. The
+    legacy profile keeps its old geometry, bit for bit.
+    """
+    if not profile.calibrated_vehicle:
+        return calibration.lidar_offset_x
+    return calibration.lidar_offset_x - float(params.lr)
+
+
 def env_components(
     profile: FidelityProfile,
     calibration: CarCalibration | None = None,
@@ -163,7 +177,7 @@ def env_components(
         range_min=0.05,
         range_max=calibration.lidar_range_max,
         noise_std=calibration.lidar_noise_std,
-        base_link_to_lidar_tf=(calibration.lidar_offset_x, 0.0, 0.0),
+        base_link_to_lidar_tf=(lidar_mount_x(profile, calibration, params), 0.0, 0.0),
     )
 
     if profile.servo_model:
