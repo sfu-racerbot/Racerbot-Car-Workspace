@@ -157,3 +157,37 @@ def test_car1_overrides_applied():
     p = CarParams()
     assert p.speed_max == pytest.approx(23250 / 4600, abs=1e-12)   # m/s
     assert (p.steering_max_left, p.steering_max_right) == (0.401, -0.388)
+
+
+@pytest.mark.parametrize('car_id', ['rb1', 'rb2'])
+def test_from_calibration_carries_the_plants_geometry_and_speed_scales(car_id, monkeypatch):
+    """Oracle: the CPU referee's own CarCalibration for the same car. The physics runs on the
+    real axles (physical_wheelbase), steering commands keep the wheelbase they were fitted on,
+    the full-lock limits are real wheel angles (physical_steering), and the measured speed
+    scales come across (car 2's are the accepted 2026-11 SLAM fit; car 1's are 1)."""
+    monkeypatch.setenv('RACERBOT_CAR', car_id)
+    fidelity.ensure_paths()
+    cal = fidelity.calibration_module().calibration_for_car(car_id)
+    p = from_calibration(car_id)
+    assert p.wheelbase == cal.physical_wheelbase
+    assert p.command_wheelbase == cal.wheelbase
+    assert p.lr == pytest.approx(cal.lr, abs=1e-12)   # m
+    assert p.steering_max_left == pytest.approx(cal.physical_steering(cal.steering_max_left), abs=1e-12)  # rad
+    assert p.steering_max_right == pytest.approx(cal.physical_steering(cal.steering_max_right), abs=1e-12)  # rad
+    assert p.speed_command_scale == cal.speed_command_scale
+    assert p.odom_speed_scale == cal.odom_speed_scale
+
+
+def test_wheel_angle_matches_physical_steering():
+    """Oracle: CarCalibration.physical_steering, and the closed form behind it: the real wheel
+    angle on 0.325 m axles drives the circle a command means on 0.36 m, radius 0.36 / tan(cmd)."""
+    fidelity.ensure_paths()
+    cal = fidelity.calibration_module().calibration_for_car('rb2')
+    p = BatchParams.constant(CarParams(wheelbase=0.325, command_wheelbase=0.36), 1, 'cpu', dtype=torch.float64)
+    for cmd in (-0.42, -0.1, 0.0, 0.05, 0.3, 0.42):
+        ours = float(actuation.wheel_angle(torch.tensor([cmd], dtype=torch.float64), p))
+        assert ours == pytest.approx(cal.physical_steering(cmd), abs=1e-12)   # rad
+        if cmd == 0.0:
+            assert ours == 0.0
+        else:
+            assert 0.325 / math.tan(ours) == pytest.approx(0.36 / math.tan(cmd), rel=1e-9)   # m, same circle
