@@ -69,7 +69,6 @@ from gap_mirror import GapController, node_params  # noqa: E402
 from imu_bridge.vehicle_state import steering_from_yaw_rate  # noqa: E402
 from recognition import false_movers, moving_track_ids  # noqa: E402
 from racerbot_sim import tracks as sim_tracks  # noqa: E402
-from racerbot_sim.lidar_geometry import measured_st_lidar  # noqa: E402
 from run_analysis import weave  # noqa: E402
 from sim_fidelity import calibration_for_car, FLOORS, PROFILES, with_floor, with_friction  # noqa: E402
 from sim_fidelity.calibration import add_car_argument, car_from_args  # noqa: E402
@@ -153,12 +152,11 @@ def make_plant(track_spec: str, seed: int, calibration=None, car_id=None, max_la
     calibration = calibration if calibration is not None else calibration_for_car(car_id)
     components = env_components(PROFILES[DEFAULT_PROFILE], calibration)
     model = DynamicModel.ST
+    # env_components already casts from the rear-axle mount (plant.lidar_mount_x), for every
+    # car; measured_lidar_mount is kept so older scripts still run, and changes nothing.
     lidar_config = components["lidar_config"]
-    if measured_lidar_mount:
-        if car_id is not None and car_id != calibration.car_id:
-            raise ValueError("car_id must match the LiDAR calibration's car_id")
-        lidar_config = measured_st_lidar(lidar_config, car_id=calibration.car_id,
-                                        model=model, lr=components["params"].lr)
+    if car_id is not None and car_id != calibration.car_id:
+        raise ValueError("car_id must match the calibration's car_id")
     map_name = track_path(track_spec)
     config = EnvConfig(
         seed=seed,
@@ -369,8 +367,6 @@ def run_track(track: str, params: dict, seed: int, timeout_s: float,
     else:
         result.update(false_mover_ticks=None, false_mover_tracks=None)
     result.update(plant_report)
-    if measured_lidar_mount:
-        result["measured_lidar_mount"] = True
     return result
 
 
@@ -483,7 +479,7 @@ def main(argv=None) -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     add_car_argument(parser)
     parser.add_argument("--measured-lidar-mount", action="store_true",
-                        help="rb2 only: cast from the measured mount instead of the legacy ray origin")
+                        help="no effect: every run now casts from the rear-axle mount (kept for old scripts)")
     parser.add_argument("--track", default="asb_10000",
                         help="track name, 'indoor', 'narrow', 'maps', 'gym', 'all', "
                              "or a comma-separated list of any of these")
@@ -508,8 +504,6 @@ def main(argv=None) -> int:
                         help="a measured floor profile (default: the plain calibration)")
     args = parser.parse_args(argv)
     car_id = car_from_args(parser, args)
-    if args.measured_lidar_mount and car_id != "rb2":
-        parser.error("--measured-lidar-mount is only verified for rb2")
 
     selected = select_tracks(args.track)
     params = parse_set(args.set, car_id)

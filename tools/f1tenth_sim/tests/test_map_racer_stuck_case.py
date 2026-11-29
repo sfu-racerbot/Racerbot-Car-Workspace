@@ -24,6 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..'))
 import eval_gap  # noqa: E402  (bootstraps gym and the simulator path)
 import run_validation as rv  # noqa: E402
+from sim_fidelity.plant import state_poses_from_base_link  # noqa: E402
 
 FIXTURE = os.path.join(HERE, '..', '..', '..', 'src', 'pure_pursuit', 'test', 'data', 'flank_stop_rb2_20261111-152132.npz')
 TRACK = 'car2_course_2026_11_11'
@@ -59,7 +60,8 @@ def drive(seed, **overrides):
         saved = {k: params[k] for k in overrides}
         params.update(overrides)
         try:
-            obs, _ = plant.reset(start_pose())
+            # start_pose() is base_link (rear axle), as the fixture recorded it; the plant resets gym's CoG.
+            obs, _ = plant.reset(state_poses_from_base_link(start_pose(), plant.calibration.lr))
             for _ in range(4):                                  # the plant's scan delay line fills
                 obs, *_ = plant.step([(0.0, 0.0)])
             first_body = rv._footprint_clearance(obs['agent_0']['scan'], params)

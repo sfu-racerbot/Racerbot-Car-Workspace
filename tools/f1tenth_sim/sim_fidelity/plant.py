@@ -129,6 +129,31 @@ PROFILES: dict[str, FidelityProfile] = {
 DEFAULT_PROFILE = "car"
 
 
+def lidar_mount_x(profile: FidelityProfile, calibration: CarCalibration, params) -> float:
+    """The scanner's forward offset in gym's state frame.
+
+    ``calibration.lidar_offset_x`` is measured from the rear axle (``base_link``), but gym's
+    single-track state, which ``base_link_to_lidar_tf`` is applied to, is the centre of gravity, lr
+    ahead of the rear axle (simulator._build_scan_cache: "Leave LiDAR in the state frame"). Applied
+    as-is, the scan was cast from lr too far forward. Every caller here uses DynamicModel.ST. The
+    legacy profile keeps its old geometry, bit for bit.
+    """
+    if not profile.calibrated_vehicle:
+        return calibration.lidar_offset_x
+    return calibration.lidar_offset_x - float(params.lr)
+
+
+def state_poses_from_base_link(poses, lr: float) -> np.ndarray:
+    """Recorded (x, y, yaw) poses of base_link, the rear axle, as gym's ST reset poses (the centre of
+    gravity, lr ahead along the heading). SLAM and the particle filter report base_link; reset() and
+    truth() are gym's CoG."""
+    poses = np.array(poses, dtype=float, ndmin=2)
+    out = poses.copy()
+    out[:, 0] += lr * np.cos(poses[:, 2])
+    out[:, 1] += lr * np.sin(poses[:, 2])
+    return out
+
+
 def env_components(
     profile: FidelityProfile,
     calibration: CarCalibration | None = None,
@@ -173,7 +198,7 @@ def env_components(
         range_min=0.05,
         range_max=calibration.lidar_range_max,
         noise_std=calibration.lidar_noise_std,
-        base_link_to_lidar_tf=(calibration.lidar_offset_x, 0.0, 0.0),
+        base_link_to_lidar_tf=(lidar_mount_x(profile, calibration, params), 0.0, 0.0),
     )
 
     if profile.servo_model:
@@ -274,13 +299,13 @@ class FidelityPlant:
         self.degrade_agents = degrade_agents
 
         self.grip = [
-            ProgressiveGrip(calibration.grip_curve, calibration.wheelbase,
+            ProgressiveGrip(calibration.grip_curve, calibration.physical_wheelbase,
                             falling=calibration.grip_curve_falls,
                             longitudinal_coupling=calibration.longitudinal_grip_coupling)
             if calibration.grip_curve is not None
             else GripEnvelope(
                 friction_accel_limit=calibration.friction_accel_limit,
-                wheelbase=calibration.wheelbase,
+                wheelbase=calibration.physical_wheelbase,
                 longitudinal_coupling=calibration.longitudinal_grip_coupling,
             )
             for _ in range(num_agents)
@@ -295,8 +320,8 @@ class FidelityPlant:
             SteeringServo(
                 gain=calibration.steering_servo_gain,
                 rate_max=calibration.steering_rate_max,
-                angle_min=calibration.steering_max_right,
-                angle_max=calibration.steering_max_left,
+                angle_min=calibration.physical_steering(calibration.steering_max_right),
+                angle_max=calibration.physical_steering(calibration.steering_max_left),
             )
             for _ in range(num_agents)
         ]
@@ -456,6 +481,8 @@ class FidelityPlant:
 
             if self._linkage is not None:
                 steering = float(np.interp(steering, *self._linkage))
+            # From here on the angle is the real wheel angle on the real axles.
+            steering = self.calibration.physical_steering(steering)
 
             if self.profile.speed_loop_model:
                 speed = self._measured_speed_loop(speed, measured_speed)

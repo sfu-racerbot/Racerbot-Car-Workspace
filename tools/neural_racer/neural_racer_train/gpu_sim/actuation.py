@@ -77,12 +77,18 @@ def servo_velocity(target, current, p):
     return torch.clamp(demand, -p.steering_rate_max, p.steering_rate_max)
 
 
+def wheel_angle(command, p):
+    """CarCalibration.physical_steering: the real wheel angle on axles p.wheelbase apart that drives
+    the circle a command means, radius p.command_wheelbase / tan(command)."""
+    return torch.atan(torch.tan(command) * p.wheelbase / p.command_wheelbase)
+
+
 def actuate(steer_cmd_delayed, speed_cmd_delayed, measured_speed, current_steer, p):
     """The (steering velocity, acceleration) control applied for the next tick."""
-    speed = torch.clamp(speed_cmd_delayed, p.speed_min, p.speed_max)
+    speed = torch.clamp(speed_cmd_delayed, p.speed_min, p.speed_max) * p.speed_command_scale
     speed = measured_speed_loop(speed, measured_speed, p)
     accel_est = longitudinal_accel(speed, measured_speed, p)
-    steering = grip_clamp(steer_cmd_delayed * p.steer_gain, measured_speed, accel_est, p)
+    steering = grip_clamp(wheel_angle(steer_cmd_delayed * p.steer_gain, p), measured_speed, accel_est, p)
     sv = servo_velocity(steering, current_steer, p)
     accl = pid_accl(speed, measured_speed, p.a_max, p.gym_v_max, p.gym_v_min)
     return torch.stack([sv, accl], dim=-1)

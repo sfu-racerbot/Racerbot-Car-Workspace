@@ -28,21 +28,32 @@ def room(tmp_path):
     return str(tmp_path / 'room'), line
 
 
+# Gym's ST state is the CoG, lr ahead of the rear axle (simulator._build_scan_cache). The scanner
+# sits lidar_offset_x ahead of the rear axle on the car (calibration provenance; car 2 measured
+# 0.265 m on 2026-11-23), so the scan must come from there, not lidar_offset_x ahead of the CoG.
+@pytest.mark.parametrize('car_id', ['rb1', 'rb2'])
 @pytest.mark.parametrize('backend', ['levine', 'bridge'])
-@pytest.mark.parametrize('options,expected', [
-    ({}, 1.56),                               # legacy: 2.00 - 0.18 - 0.26
-    ({'measured_lidar_mount': True}, 1.74),    # measured: 2.00 - (0.36 - 0.10)
-])
-def test_forward_beam_from_rear_axle_at_room_origin(room, backend, options, expected):
+@pytest.mark.parametrize('options', [{}, {'measured_lidar_mount': True}, {'measured_lidar_mount': False}])
+def test_forward_beam_from_rear_axle_at_room_origin(room, backend, options, car_id):
     path, line = room
     if backend == 'levine':
-        car = eval_gap.make_plant(path, 12347, car_id='rb2', **options)
+        car = eval_gap.make_plant(path, 12347, car_id=car_id, **options)
     else:
-        car = SimBridge(SimConfig(path, line, seed=12347, car='rb2', **options))
+        car = SimBridge(SimConfig(path, line, seed=12347, car=car_id, **options))
+    # Only the bridge keeps the old origin, and only when asked to (measured_lidar_mount=False).
+    legacy = backend == 'bridge' and options.get('measured_lidar_mount') is False
     try:
         for yaw in (0.0, math.pi / 2):
-            # Put the rear axle at (0, 0), independently of the caster.
-            car.reset(np.array([[0.18 * math.cos(yaw), 0.18 * math.sin(yaw), yaw]]))
+            # Put the rear axle at (0, 0), independently of the caster: the levine plant's
+            # pose is the CG, lr ahead of the axle (the calibration's lr); the bridge's stock car keeps 0.18.
+            lr = car.calibration.lr if backend == 'levine' else 0.18
+            if backend == 'levine':
+                # Closed form: wall at 2.00 m, scanner lidar_offset_x ahead of the rear axle.
+                expected = 2.00 - car.calibration.lidar_offset_x
+            else:
+                # Closed form: the bridge's 0.26 m TF ahead of the rear axle, or (legacy) of the CoG.
+                expected = 2.00 - 0.26 - (lr if legacy else 0.0)
+            car.reset(np.array([[lr * math.cos(yaw), lr * math.sin(yaw), yaw]]))
             if backend == 'levine':
                 car.step([(0., 0.)])  # allow the delayed scan to arrive
                 obs, *_ = car.step([(0., 0.)])
@@ -52,39 +63,31 @@ def test_forward_beam_from_rear_axle_at_room_origin(room, backend, options, expe
                 # ROS keeps +0.26 m from odom's base_link to laser in both modes.
                 odom = car.odometry(0)
                 xy = np.array([odom.x, odom.y])
-                expected_base = 0.0 if options else 0.18
+                expected_base = 0.18 if legacy else 0.0
                 assert xy == pytest.approx(expected_base * np.array([math.cos(yaw), math.sin(yaw)]),
-                                           abs=1e-6)
+                                           abs=1e-6)  # m
             mid = len(scan) // 2
             # Five near-normal beams, 1 cm cells and 1 cm range noise.
-            assert np.median(scan[mid-2:mid+3]) == pytest.approx(expected, abs=0.035)
+            assert np.median(scan[mid-2:mid+3]) == pytest.approx(expected, abs=0.035)  # m
     finally:
         car.close()
 
 
 def test_measured_origin_uses_active_rear_axle_distance_not_half_wheelbase(room):
     path, _ = room
-    cal = replace(eval_gap.calibration_for_car('rb2'), car_id='rb2', cog_front_fraction=0.25)
-    plant = eval_gap.make_plant(path, 12347, calibration=cal, measured_lidar_mount=True)
+    cal = replace(eval_gap.calibration_for_car('rb2'), car_id='rb2', cog_front_fraction=0.1)
+    plant = eval_gap.make_plant(path, 12347, calibration=cal)
     try:
-        # Rear axle at zero, CoG 0.27 m forward; scanner is now *behind* the CoG.
-        plant.reset(np.array([[0.27, 0., 0.]]))
+        # Rear axle at zero, CoG lr forward; with lf/L = 0.1 the scanner is *behind* the CoG.
+        lr = cal.lr
+        assert lr > cal.lidar_offset_x
+        plant.reset(np.array([[lr, 0., 0.]]))
         plant.step([(0., 0.)])
         obs, *_ = plant.step([(0., 0.)])
         scan = obs['agent_0']['scan']
-        assert scan[len(scan) // 2] == pytest.approx(1.74, abs=0.035)
+        assert scan[len(scan) // 2] == pytest.approx(2.00 - cal.lidar_offset_x, abs=0.035)  # m
     finally:
         plant.close()
-
-
-@pytest.mark.parametrize('backend', ['levine', 'bridge'])
-def test_unmeasured_car_cannot_select_the_measured_mount(room, backend):
-    path, line = room
-    with pytest.raises(ValueError, match='only verified for rb2'):
-        if backend == 'levine':
-            eval_gap.make_plant(path, 1, car_id='rb1', measured_lidar_mount=True)
-        else:
-            SimBridge(SimConfig(path, line, car='rb1', measured_lidar_mount=True))
 
 
 def test_other_state_conventions_are_not_silently_translated():
@@ -98,6 +101,6 @@ def test_other_state_conventions_are_not_silently_translated():
 
 def test_explicit_profile_must_match_the_supplied_calibration(room):
     path, _ = room
-    with pytest.raises(ValueError, match="must match the LiDAR calibration"):
+    with pytest.raises(ValueError, match="must match the calibration"):
         eval_gap.make_plant(path, 1, calibration=eval_gap.calibration_for_car('rb2'),
                             car_id='rb1', measured_lidar_mount=True)

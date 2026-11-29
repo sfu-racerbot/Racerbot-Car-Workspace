@@ -54,14 +54,14 @@ def ring():
 
 @pytest.mark.skipif(not fidelity.gym_available(), reason='needs the pinned gym: tools/f1tenth_sim/setup.sh')
 @pytest.mark.parametrize('car_id', ['rb1', 'rb2'])
-def test_trajectory_matches_fidelity_plant(arena, car_id, monkeypatch, request):
+def test_trajectory_matches_fidelity_plant(arena, car_id, monkeypatch, request, tmp_path):
     """10 s of steering and speed commands through FidelityPlant ('car' profile)
     and through this sim, from the same start: same ST state within 2 cm and
     0.5 deg (plan, Phase 3). Physics only: walls affect neither."""
     monkeypatch.setenv('RACERBOT_CAR', car_id)
     fidelity.ensure_paths()
     import run_validation as rv
-    plant = rv.make_plant('Spielberg', 1, 0)
+    plant = rv.make_plant(_open_room(tmp_path), 1, 0)
     request.addfinalizer(plant.close)
     start = np.array([[0.0, 0.0, 0.3]])
     plant.reset(start)
@@ -95,6 +95,23 @@ def test_trajectory_matches_fidelity_plant(arena, car_id, monkeypatch, request):
     assert bool(sim.alive[0, 0]), 'our car hit a wall: the parity comparison is invalid'
     assert worst_pos < 0.02, f'position diverged by {worst_pos:.4f} m'
     assert worst_yaw < 0.5, f'heading diverged by {worst_yaw:.3f} deg'
+
+
+def _open_room(tmp_path):
+    """A 60 m walled room with a ring centreline, written locally. The plant used to run on gym's
+    Spielberg, which gym downloads on first use: offline (a cluster node, a sandbox) the test
+    failed on the download instead of checking anything."""
+    from PIL import Image
+    pixels = np.zeros((1201, 1201), dtype=np.uint8)
+    pixels[1:-1, 1:-1] = 255
+    Image.fromarray(pixels).save(tmp_path / 'room.png')
+    (tmp_path / 'room_map.yaml').write_text('image: room.png\nresolution: 0.05\norigin: [-30, -30, 0]\n'
+                                            'negate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n')
+    t = np.linspace(0, 2 * math.pi, 200, endpoint=False)
+    ring = np.stack([20 * np.cos(t), 20 * np.sin(t), np.full(200, 5.0), np.full(200, 5.0)], axis=1)
+    np.savetxt(tmp_path / 'room_centerline.csv', ring, delimiter=',',
+               header='x_m,y_m,w_tr_right_m,w_tr_left_m', comments='# ')
+    return str(tmp_path / 'room')
 
 
 def _open_wrapper():
