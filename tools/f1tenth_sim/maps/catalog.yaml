@@ -6,6 +6,9 @@ car1_course_2026_10_26:
     --name car1_course_2026_10_26 --source ''car 1 course: cleaned SLAM map of run
     20261026-194514 (map_course gyro_odom, 2026-10-26 19:45); see ~/.ros/racerbot_auto/20261026-194514-clean/SOURCE.txt'''
   lap_length_m: 31.12
+  lidar_wall_offset_m: 0.0192
+  lidar_wall_offset_source: 'lidar_wall_offset.py on 20261026-194514: median side-beam
+    residual +2.2 cm at the cell edges, +0.0 cm with it'
   source: 'car 1 course: cleaned SLAM map of run 20261026-194514 (map_course gyro_odom,
     2026-10-26 19:45); see ~/.ros/racerbot_auto/20261026-194514-clean/SOURCE.txt'
   width_median_m: 1.52
@@ -61,6 +64,9 @@ car2_course_2026_11_11:
     m line): rebuilt map data/rb2/racerbot_auto/20261111-151026-rebuilt (on car 2;
     copy in src/pure_pursuit/test/data/course_20261111)'''
   lap_length_m: 29.24
+  lidar_wall_offset_m: 0.0273
+  lidar_wall_offset_source: 'lidar_wall_offset.py on 20261111-151026: median side-beam
+    residual +3.7 cm at the cell edges, +0.0 cm with it'
   source: 'car 2 race-day course, 2026-11-11 (28.2 m line): rebuilt map data/rb2/racerbot_auto/20261111-151026-rebuilt
     (on car 2; copy in src/pure_pursuit/test/data/course_20261111)'
   width_median_m: 1.52
@@ -81,6 +87,9 @@ course_2026_10_30:
     --name course_2026_10_30 --source ''car 2 course, 2026-10-30: rebuilt map data/rb2/racerbot_auto/20261030-185036-fixed
     from run 20261030-185036'''
   lap_length_m: 51.29
+  lidar_wall_offset_m: 0.0292
+  lidar_wall_offset_source: 'lidar_wall_offset.py on 20261030-185036: median side-beam
+    residual +4.1 cm at the cell edges, +0.0 cm with it'
   source: 'car 2 course, 2026-10-30: rebuilt map data/rb2/racerbot_auto/20261030-185036-fixed
     from run 20261030-185036'
   width_median_m: 1.42
@@ -93,6 +102,9 @@ course_2026_10_30_scans:
     data/rb2/racerbot_runs/20261030-183607 --map data/rb2/racerbot_auto/20261030-185036-fixed
     --out tools/f1tenth_sim/maps/course_2026_10_30_scans; the centerline is course_2026_10_30's
   lap_length_m: 51.29
+  lidar_wall_offset_m: 0.0096
+  lidar_wall_offset_source: 'lidar_wall_offset.py on 20261030-185036: median side-beam
+    residual +1.4 cm at the cell edges, +0.0 cm with it'
   source: 'car 2 course, 2026-10-30: walls of course_2026_10_30 corrected by where
     real scans landed, on fit runs only. Median wall offset on held-out scans +1.0
     cm, against +6.4 cm before'

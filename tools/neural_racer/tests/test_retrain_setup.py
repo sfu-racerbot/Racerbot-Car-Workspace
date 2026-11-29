@@ -84,6 +84,25 @@ def _ring(radius=12.0, half_width=4.0):
 
 # --- club courses in the pool --------------------------------------------------------------------
 
+def test_club_course_carries_its_measured_lidar_wall_offset(tmp_path):
+    """The offset tools/f1tenth_sim/lidar_wall_offset.py wrote into each catalog entry.
+
+    Oracle: the catalog itself (car2_course_2026_11_11: 0.0273 m, from run
+    20261111-151026); a map with no measurement keeps its walls on the cells.
+    """
+    import shutil
+    assert tracks.from_gym_map(CLUB_MAP_DIR, 'car2_course_2026_11_11').lidar_wall_offset == 0.0273
+    assert tracks.from_gym_map(CLUB_MAP_DIR, 'car2_course_2026_11_06b').lidar_wall_offset == 0.0
+    name = 'car2_course_2026_11_06b'
+    shutil.copy(CLUB_MAP_DIR / f'{name}_map.yaml', tmp_path)
+    for bad in (-0.01, 0.051, 'x', True, float('nan')):
+        (tmp_path / 'catalog.yaml').write_text(yaml.safe_dump({name: {'lidar_wall_offset_m': bad}}))
+        with pytest.raises(ValueError, match='lidar_wall_offset_m'):
+            tracks.map_wall_offset(tmp_path, name)
+    (tmp_path / 'catalog.yaml').write_text(yaml.safe_dump({name: {'lidar_wall_offset_m': 0.05}}))
+    assert tracks.map_wall_offset(tmp_path, name) == 0.05     # one cell is allowed
+
+
 @pytest.mark.parametrize('name', ['car1_course_2026_10_26', 'car2_course_2026_11_06b'])
 def test_club_course_keeps_its_slam_walls(name):
     from PIL import Image
