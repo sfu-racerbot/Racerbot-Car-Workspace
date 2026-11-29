@@ -659,6 +659,14 @@ ros2 run gap_follow gap_follow_node --ros-args \
 
 Every run is recorded by bringup's `auto_record`. Compare it with `laps.py` from [course-analysis.md](course-analysis.md): the simulator says 17.74 s.
 
+### Where the LiDAR sits (fixed 2026-11-29)
+
+Gym's car state is the centre of gravity, not the rear axle. `lidar_offset_x` (0.26 m, 0.265 m on car 2) is measured from the rear axle, but until 2026-11-29 the simulator added it to the centre of gravity. So every scan came from a point `lr` too far forward: 0.18 m on car 1 and 0.137 m on car 2. `env_components` now subtracts `lr` for every calibrated run on both cars (`plant.lidar_mount_x`), and the ROS bridge's `measured_lidar_mount` defaults to true. The neural racer's GPU sim already did this.
+
+The same frame rule applies to poses. `FidelityPlant.reset()` and `truth()` are the centre of gravity, while SLAM, the particle filter and every recorded pose are `base_link`. Use `plant.state_poses_from_base_link(poses, lr)` to start a car where a recording had it.
+
+Lap times measured before the fix moved. Car 1's simulated gap follow lap on the race-day course went from about 11.74 s to 11.98 s (real: about 11.5 s, run `20261111-153721`).
+
 ## Simulator numbers elsewhere that are now out of date
 
 - [gap-follow.md](gap-follow.md), "Speed on the real course", Results: the course lap times (21.3-22.1 s new default, 18.8-19.3 s time trial) and the friction 0.55/0.42 rows were measured on the plain calibration. On the floor profile the same settings lap in 20.71 and 18.10 s (standing start).
