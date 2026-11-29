@@ -1331,8 +1331,11 @@ def run_pure_traffic(track: str, seed: int, timeout_s: float, car_id=None) -> di
                     detection[3],
                 )
                 state = np.asarray(ego["std_state"], dtype=float)
-                laser_x = state[0] + LIDAR_OFFSET_X * math.cos(state[4])
-                laser_y = state[1] + LIDAR_OFFSET_X * math.sin(state[4])
+                # std_state is gym's CoG: use the scanner offset gym itself casts from
+                # (sim_fidelity.plant.lidar_mount_x), not the rear-axle LIDAR_OFFSET_X.
+                mount = _components()["lidar_config"].base_link_to_lidar_tf[0]
+                laser_x = state[0] + mount * math.cos(state[4])
+                laser_y = state[1] + mount * math.sin(state[4])
                 opponent_x = laser_x + detection[2] * math.cos(
                     state[4] + detection[3]
                 )

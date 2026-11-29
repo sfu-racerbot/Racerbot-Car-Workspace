@@ -115,7 +115,9 @@ class SimConfig:
     car: str = ''
     physics: str = 'stock'
     floor: str = ''
-    measured_lidar_mount: bool = False
+    # Cast the scan from the LiDAR's place ahead of the rear axle. Gym's ST state is the CoG, so
+    # False (the old default) casts it lr too far forward; kept only to reproduce old runs.
+    measured_lidar_mount: bool = True
 
     def __post_init__(self):
         if self.physics not in ('stock', 'calibrated'):

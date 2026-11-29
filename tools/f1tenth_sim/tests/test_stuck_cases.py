@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(HERE, '..', '..', '..', 'src', 'gap_follow'))
 import eval_gap  # noqa: E402
 import gap_mirror  # noqa: E402
 from sim_fidelity import calibration_for_car  # noqa: E402
+from sim_fidelity.plant import state_poses_from_base_link  # noqa: E402
 
 FIXTURE = os.path.join(HERE, '..', '..', '..', 'src', 'gap_follow', 'test', 'data', 'flank_latch_rb1_20261111-155542.npz')
 TRACK = 'car2_course_2026_11_11'
@@ -36,7 +37,8 @@ def drive(car, creep, seed=12345):
     """Gap follow from rest at the recorded pose for 3 s; (metres moved, minimum chassis clearance, contact steps)."""
     plant = eval_gap.make_plant(TRACK, seed, calibration=calibration_for_car(car), car_id=car)
     try:
-        pose = recorded_pose()
+        # The fixture's poses are base_link (rear axle); the plant resets gym's CoG.
+        pose = state_poses_from_base_link(recorded_pose(), plant.calibration.lr)
         obs, _ = plant.reset(pose, speeds=[0.0])
         lidar = type('Lidar', (), {})()
         lidar.angle_min = -eval_gap.components_half_fov(car)
@@ -65,7 +67,7 @@ def test_the_start_is_the_recorded_stuck_pose_beside_the_wall():
     assert pose[0] == pytest.approx(-10.49, abs=0.03) and pose[1] == pytest.approx(11.28, abs=0.03)   # m, the fixture
     plant = eval_gap.make_plant(TRACK, 12345, calibration=calibration_for_car('rb1'), car_id='rb1')
     try:
-        plant.reset(recorded_pose(), speeds=[0.0])
+        plant.reset(state_poses_from_base_link(recorded_pose(), plant.calibration.lr), speeds=[0.0])
         plant.step([(0.0, 0.0)])
         assert 0.0 < plant.chassis_map_clearance(0) < 0.2      # beside the wall, not in it and not in open space
     finally:
