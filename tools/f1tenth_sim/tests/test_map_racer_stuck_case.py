@@ -233,12 +233,14 @@ def test_the_mirror_stops_past_tier0_when_steering_toward_the_wall():
 
 
 def test_the_mirror_stops_past_tier0_when_the_cone_backstop_trips():
-    # A return 0.2 m dead ahead (inside emergency_hard_stop_distance 0.25 m): never creep into it. The body
-    # sweep already refuses it, so this checks the outcome; the cone gate itself is a second, redundant guard.
+    # A return 0.245 m dead ahead (inside emergency_hard_stop_distance 0.25 m, 3.5 cm off the body's front edge,
+    # so tier 0 does not fire): never creep into it. The body sweep already refuses it, so this checks the
+    # outcome; the cone gate itself is a second, redundant guard.
     scan = wall_past_tier0()
     lidar = rv._lidar()
     angles = lidar.angle_min + np.arange(lidar.num_beams) * lidar.angle_increment
-    scan = np.where(np.abs(angles) <= math.radians(3.0), 0.2, scan)
+    scan = np.where(np.abs(angles) <= math.radians(3.0), 0.245, scan)
+    assert rv._footprint_clearance(scan, rv.PURE_PURSUIT_PARAMS) > float(rv.PURE_PURSUIT_PARAMS['emergency_stop_clearance'])
     assert rv.apply_map_safety(scan, FULL_LEFT, 2.0, car_id=CAR)[1:] == (0.0, 'stop')
 
 

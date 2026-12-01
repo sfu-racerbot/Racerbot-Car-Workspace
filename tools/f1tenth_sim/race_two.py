@@ -32,7 +32,7 @@ NODE = rv.ROOT / 'src/pure_pursuit/pure_pursuit/pure_pursuit_node.py'
 METHODS = {
     '_update_opponent_and_overtake', '_detect_opponent', '_abandon_overtake',
     '_reactive_override', '_fov_indices', '_closest_in_cone',
-    '_footprint_clearance', '_forward_body_clearance', '_arc_clearance',
+    '_footprint_clearance', '_forward_body_clearance', '_arc_clearance', '_flank_creep_clear',
     '_dynamic_closest_in_cone', '_static_closest_in_cone',
     '_sanitized_window', '_emergency_escape',
     '_pass_reset_state', '_pass_flank_clear', '_pass_limits', '_pass_line_frame', '_pass_walls', '_pass_tracking_input',
