@@ -246,3 +246,85 @@ def test_shipped_config_turns_the_creep_on():
         params = yaml.safe_load(f)['pure_pursuit_node']['ros__parameters']
     assert params['flank_creep_length'] == pytest.approx(0.50, abs=1e-12)  # plan Task 3
     assert params['flank_creep_margin'] == pytest.approx(0.01, abs=1e-12)
+
+
+# --- Creep past tier 0 (2026-12-01) ---
+# 0.05 m off the 0.31 m body: past emergency_stop_clearance (0.03 m), short of
+# emergency_escape_clearance (0.10 m). Heading 0.6 rad right of the line, the
+# tracking law steers hard left, away from the wall. Tier 1's swept-path band
+# reads that wall, alongside the outside of the turn, as 0.0 free; the body's
+# own rectangle only moves away from it. Before this the node latched in
+# 'emergency_obstacle' here (simulator, rb2 20261111-152132's stop with the
+# exact LiDAR: 0.09-0.13 m in 3 s, tools/f1tenth_sim/tests/test_map_racer_stuck_case.py).
+WALL_PAST_TIER0 = 0.155 + 0.05
+STEER_AWAY = -0.6   # yaw, rad: the line is to the car's left
+
+
+def _left_steering_ticks(node, ticks, **kw):
+    published = _capture(node)
+    for _ in range(ticks):
+        _tick(node, _scan(wall_right=WALL_PAST_TIER0), yaw=STEER_AWAY, **kw)
+    return published
+
+
+def test_precondition_tier1_band_trips_on_the_wall_alongside(make):
+    node = make(*CREEP)
+    scan = _scan(wall_right=WALL_PAST_TIER0)
+    body = node._footprint_clearance(scan)
+    assert node.emergency_stop_clearance < body < node.emergency_escape_clearance
+    assert node._arc_clearance(scan, 0.4) < node.emergency_arc_clearance
+
+
+def test_creep_continues_past_tier0_when_only_the_band_trips(make):
+    node = make(*CREEP)
+    published = _left_steering_ticks(node, 10)
+    assert published[-1].drive.steering_angle > 0.05, 'precondition: steering away from the wall'
+    assert node.last_decision_state == 'flank_creep'
+    assert published[-1].drive.speed == pytest.approx(node.emergency_escape_speed, abs=1e-9)  # m/s
+
+
+def test_past_tier0_with_creep_off_still_latches(make):
+    node = make('-p', 'flank_creep_length:=0.0')
+    published = _left_steering_ticks(node, 10)
+    assert [m.drive.speed for m in published] == [0.0] * 10
+    assert node.last_decision_state == 'emergency_obstacle'
+
+
+def test_past_tier0_steering_toward_the_wall_still_stops(make):
+    node = make(*CREEP)
+    published = _capture(node)
+    for _ in range(10):
+        _tick(node, _scan(wall_right=WALL_PAST_TIER0), yaw=0.6)
+    assert published[-1].drive.steering_angle < -0.05, 'precondition: steering toward the wall'
+    assert [m.drive.speed for m in published] == [0.0] * 10
+
+
+def test_past_tier0_a_return_in_the_cone_backstop_still_stops(make):
+    node = make(*CREEP)
+    published = _capture(node)
+    for _ in range(10):
+        _tick(node, _scan(wall_right=WALL_PAST_TIER0, block=(-3.0, 3.0, 0.2)), yaw=STEER_AWAY)
+    assert [m.drive.speed for m in published] == [0.0] * 10
+
+
+def test_lb_released_during_creep_past_tier0_is_zero(make):
+    node = make(*CREEP)
+    assert _left_steering_ticks(node, 5)[-1].drive.speed > 0.0, 'precondition: creeping'
+    published = _left_steering_ticks(node, 1, held=False)
+    assert published[-1].drive.speed == 0.0
+
+
+def test_joy_never_received_past_tier0_is_zero(make):
+    node = make(*CREEP)
+    assert [m.drive.speed for m in _left_steering_ticks(node, 5, held=None)] == [0.0] * 5
+
+
+def test_stale_joy_during_creep_past_tier0_is_zero(make):
+    node = make(*CREEP)
+    assert _left_steering_ticks(node, 5)[-1].drive.speed > 0.0, 'precondition: creeping'
+    published = _capture(node)
+    node.last_joy_time = node.get_clock().now() - Duration(seconds=node.joy_timeout_sec + 0.1)
+    _pose(node, yaw=STEER_AWAY)
+    node.scan_callback(_scan(wall_right=WALL_PAST_TIER0))
+    node.control_loop()
+    assert published[-1].drive.speed == 0.0

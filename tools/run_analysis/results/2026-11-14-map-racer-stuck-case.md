@@ -58,3 +58,39 @@ Tests: `src/pure_pursuit/test/test_delayed_braking.py`, `test_arc_braking_cap_no
 
 **For the tech lead:** floor test F1 with the map racer now exercises this. After it crawls off the wall, it should
 turn back toward its line slowly (well under 1.6 m/s) and stop short of any wall within 1 m, not run into it.
+
+## 2026-12-01: with the exact LiDAR, the creep latched again after 9-13 cm
+
+With the simulator's LiDAR made exact (draft PR 128, each map's measured wall offset) and the plant reset from
+base_link (PR 130), the recorded 0.021 m flank clearance reproduces 0.042 m left of the recorded pose (0.0205 m, both
+seeds). From there the shipped creep moved only 0.09 m (seed 12345) and 0.13 m (12346) in 3 s.
+
+Per tick (seed 12345): the creep runs while the body is within `emergency_stop_clearance` (0.03 m), with the tracking
+law at full left lock (0.42 rad), away from the wall. Once the body reads 0.032 m, tier 0 no longer applies and tier 1
+does: its swept-path free distance on the left arc is 0.000 (straight ahead it is inf; the cone's closest return is
+0.72 m), and `emergency_escape` refuses because the body is under `emergency_escape_clearance` (0.10 m). The car stops
+at 0.04-0.06 m and stays there.
+
+Why the arc reads 0.000: `swept_path_clearance` treats every return between the turn's inner radius and the outer front
+corner's radius `hypot(front, R + half_width)` as in the path, measured from the rear axle's angle. A wall alongside the
+outside of the turn, a few cm off the flank, sits in that band, although the body moves away from it. A straight wall
+parallel to the car at full lock (0.42 rad) reads 0.000 until it is 0.08 m off the body; `body_arc_free_distance`, the
+creep's own exact rectangle sweep, reads it clear at every distance tried (0.005-0.15 m).
+
+Fix (`pure_pursuit_node._reactive_override`, mirrored in `run_validation.apply_map_safety`): when tier 1 trips on the
+arc only (not the cone backstop) and the escape refuses, the flank creep's gate decides, on both arcs tier 1 checks
+(the rack's and the commanded): clear for `flank_creep_length` with `flank_creep_margin` a side, keep crawling at
+`emergency_escape_speed`. `swept_path_clearance` itself is unchanged; it is byte-identical with gap_follow's copy and
+drives gap_follow's tier 1 too.
+
+| `car2_course_2026_11_11`, rb2, 3 s from rest, shipped config | moved | chassis contact |
+|---|---|---|
+| before | 0.09 / 0.13 m | none |
+| after | 0.88 / 0.90 m | none (min chassis clearance 0.05 m) |
+
+After the creep, the tracking law turns the car toward its line and the next wall; the arc braking cap and tier 1 stop it
+short of that wall, as in the 2026-11-14 table (it reaches it with the cap off: the scenario still tests the cap).
+
+**For the tech lead:** this changes when car 2 moves, so it needs a floor test before merge. Put the car about 4 cm off a
+wall along its right side with the line to its left, hold LB: it should crawl off at 0.25 m/s, steering left, and not
+stop once it is a few cm off. Steering into the wall, or something within 0.25 m ahead, must still stop it.

@@ -141,6 +141,62 @@ def test_source_safety_adapter_denies_blind_or_flank_contact(scan_kind):
     assert state in ('lidar_scan_missing', 'lidar_scan_stale', 'body_contact')
 
 
+# The node's own tier 1 (its _reactive_override body, run here without ROS): creep past tier 0, 2026-12-01.
+# 0.05 m off the 0.31 m body: past emergency_stop_clearance (0.03 m), short of emergency_escape_clearance
+# (0.10 m). Steering full left, away from a wall on the right, tier 1's swept-path band reads that wall as
+# 0.0 free (tools/run_analysis/results/2026-11-14-map-racer-stuck-case.md, 2026-12-01 section).
+FULL_LEFT = 0.42   # rad, car 2's autonomy steering cap
+
+
+def wall_past_tier0_decisions(rack=FULL_LEFT, block=None):
+    d, _ = decisions()
+    angles = d.lidar.angle_min + np.arange(1081) * d.lidar.angle_increment
+    s = -np.sin(angles)
+    scan = np.minimum(10.0, np.where(s > 1e-6, (0.155 + 0.05) / np.maximum(s, 1e-6), 10.0))
+    if block is not None:
+        scan[np.abs(angles) <= math.radians(3.0)] = block
+    d.observe([0, 0, 0, 0.2, 0], scan, 1.0, rack)
+    return d
+
+
+def test_node_precondition_the_band_trips_beside_the_turn():
+    d = wall_past_tier0_decisions()
+    body = d._footprint_clearance(d.last_scan)
+    assert d.emergency_stop_clearance < body < d.emergency_escape_clearance
+    assert d._arc_clearance(d.last_scan, FULL_LEFT) < d.emergency_arc_clearance
+    assert d.flank_creep_length > 0.0, 'precondition: shipped creep on'
+
+
+@pytest.mark.parametrize('escape_speed', [0.25, 0.18])   # m/s: shipped, and one that is not the shipped constant
+def test_node_creeps_past_tier0_when_only_the_band_trips(escape_speed):
+    d = wall_past_tier0_decisions()
+    d.emergency_escape_speed = escape_speed
+    steer, speed, state, _ = d._reactive_override(allow_avoidance=True, desired_steering=FULL_LEFT)
+    assert state == 'flank_creep'
+    assert steer is None                      # steering left to the tracking law
+    assert speed == pytest.approx(escape_speed, abs=1e-12)  # m/s: the escape crawl speed
+
+
+def test_node_cone_return_past_tier0_stops_even_though_the_body_sweep_would_too():
+    # The cone gate is a second guard: the body sweep already refuses a return this close ahead. Checks the
+    # outcome, not which of the two refused it.
+    d = wall_past_tier0_decisions(block=0.245)
+    assert d._footprint_clearance(d.last_scan) > d.emergency_stop_clearance, 'precondition: not tier 0'
+    assert d._closest_in_cone(d.last_scan, d.safety_fov_deg) < d.emergency_hard_stop_distance
+
+
+@pytest.mark.parametrize('case', ['creep_off', 'toward_wall', 'rack_at_wall', 'cone_return', 'nan_steering'])
+def test_node_past_tier0_still_stops(case):
+    d = wall_past_tier0_decisions(rack=-FULL_LEFT if case == 'rack_at_wall' else FULL_LEFT,
+                                  block=0.245 if case == 'cone_return' else None)  # 3.5 cm off the front edge
+    desired = {'toward_wall': -FULL_LEFT, 'nan_steering': math.nan}.get(case, FULL_LEFT)
+    if case == 'creep_off':
+        d.flank_creep_length = 0.0
+    steer, speed, state, _ = d._reactive_override(allow_avoidance=True, desired_steering=desired)
+    assert speed == 0.0
+    assert state == 'emergency_obstacle'
+
+
 def test_shipped_car2_follows_after_confirmation_without_an_offset_target():
     d, scan = decisions()
     follower = race.rv.PathFollower(rectangle(), law_name='delay_lqr', car_id='rb2')
