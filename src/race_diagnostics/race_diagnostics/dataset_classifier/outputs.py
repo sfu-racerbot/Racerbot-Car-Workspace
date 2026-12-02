@@ -1,5 +1,5 @@
 """
-outputs.py -- write qualification.yaml and data/dataset_inventory.csv safely.
+outputs.py -- write qualification.yaml and data/dataset_lookup/dataset_inventory.csv safely.
 
 Both are written to a temporary file beside the target and moved into place
 in one step, so a reader never sees half a file and a crash leaves the old
@@ -24,7 +24,7 @@ import yaml
 from .algorithms import driving
 from .classifier import QUALIFICATION, find_runs, run_location
 
-INVENTORY = 'dataset_inventory.csv'
+INVENTORY = 'dataset_lookup/dataset_inventory.csv'  # relative to the data root
 UNCLASSIFIED = 'unclassified'
 
 
@@ -190,6 +190,7 @@ def update_inventory(data_root, rules, cars=None):
     data_root = Path(data_root)
     path = data_root / INVENTORY
     with _locked(data_root):
+        path.parent.mkdir(exist_ok=True)
         kept = []
         if cars is not None:
             existing = _existing_rows(path, rules)
@@ -203,7 +204,7 @@ def update_inventory(data_root, rules, cars=None):
 
 
 def rebuild_inventory(data_root, rules):
-    """Rebuild every row of data/dataset_inventory.csv from the run folders."""
+    """Rebuild every row of data/dataset_lookup/dataset_inventory.csv from the run folders."""
     return update_inventory(data_root, rules, cars=None)
 
 

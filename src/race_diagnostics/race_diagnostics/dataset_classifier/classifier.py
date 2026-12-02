@@ -9,7 +9,7 @@ Two steps, kept apart so a grade can be checked without the bag:
                            unusable per use, with the reasons. No I/O.
 
 classify_run() does both, writes <run>/qualification.yaml and updates
-data/dataset_inventory.csv. It never raises for a bad recording and never
+data/dataset_lookup/dataset_inventory.csv. It never raises for a bad recording and never
 changes anything else in the run: a run it cannot read is graded unusable
 with the error as the reason.
 """
@@ -418,7 +418,7 @@ def regrade(doc, rules):
 
 def classify_run(run_dir, rules=None, *, inventory=True, dry_run=False, backend='auto'):
     """Grade one run: write <run>/qualification.yaml (only if it changed) and
-    refresh this car's rows of data/dataset_inventory.csv. Returns the content."""
+    refresh this car's rows of data/dataset_lookup/dataset_inventory.csv. Returns the content."""
     from .outputs import update_inventory, write_qualification
     rules = rules or load_rules()
     doc = qualification(run_dir, rules, backend)

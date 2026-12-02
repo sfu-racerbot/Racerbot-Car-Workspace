@@ -1,7 +1,7 @@
 """python3 -m race_diagnostics.dataset_classifier <run> [<run> ...]
 
 Grade recorded runs: writes each <run>/qualification.yaml and refreshes
-data/dataset_inventory.csv. The batch commands (--all, --inventory) are in
+data/dataset_lookup/dataset_inventory.csv. The batch commands (--all, --inventory) are in
 tools/run_analysis/run_triage.py.
 """
 

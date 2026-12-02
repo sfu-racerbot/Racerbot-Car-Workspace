@@ -17,9 +17,9 @@ bringup's recorder runs after every recording; docs/run-diagnostics.md#dataset-q
 
     python3 tools/run_analysis/run_triage.py --qualify <run> [more runs]   # grade these runs
     python3 tools/run_analysis/run_triage.py --qualify --all              # grade every run in data/
-    python3 tools/run_analysis/run_triage.py --inventory                  # rebuild data/dataset_inventory.csv
+    python3 tools/run_analysis/run_triage.py --inventory                  # rebuild data/dataset_lookup/dataset_inventory.csv
 
-Each writes <run>/qualification.yaml and refreshes data/dataset_inventory.csv, only where something changed;
+Each writes <run>/qualification.yaml and refreshes data/dataset_lookup/dataset_inventory.csv, only where something changed;
 --dry-run prints the grades and writes nothing. Reading a bag needs ROS sourced or rosbags installed.
 """
 import argparse
@@ -134,7 +134,7 @@ def main(argv=None):
                         help='grade the runs for the five dataset uses (writes qualification.yaml)')
     parser.add_argument('--all', action='store_true', help='with --qualify: every run under --data-root')
     parser.add_argument('--inventory', action='store_true',
-                        help='rebuild dataset_inventory.csv from the qualification files')
+                        help='rebuild dataset_lookup/dataset_inventory.csv from the qualification files')
     parser.add_argument('--rules', help='rules file (default: src/race_diagnostics/config/classification_rules.yaml)')
     parser.add_argument('--data-root', default=str(ROOT / 'data'), help='the data/ folder (default: this checkout\'s)')
     parser.add_argument('--jobs', type=int, default=1, help='runs graded in parallel')

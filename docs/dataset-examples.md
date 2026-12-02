@@ -43,7 +43,7 @@ Before this, turning a recording into "the steering delay is 137 ms" meant writi
 - [ ] **A checkout of this workspace with `data/`.** The runs are in `data/<car>/racerbot_runs/<time>/`.
 - [ ] **Python 3 with `numpy`, `scipy`, `pyyaml`, `Pillow` and `matplotlib`.** Without matplotlib you still get every number, just no plots.
 - [ ] **A way to read bags.** Either ROS 2 Jazzy sourced, or `pip install rosbags==0.10.11` (no ROS needed).
-- [ ] **A run graded `usable` for the use you want.** Open `data/dataset_inventory.csv` and filter that use's column. A `conditional` run works too; read its reason first.
+- [ ] **A run graded `usable` for the use you want.** Open `data/dataset_lookup/dataset_inventory.csv` and filter that use's column. A `conditional` run works too; read its reason first.
 
 ## Running the examples
 

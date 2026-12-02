@@ -57,7 +57,7 @@ ros2 run race_diagnostics summarize_run <dir>
 | `launch/auto_record_launch.py` | Starts `auto_record`; included by every `f1tenth_stack` bringup. |
 | `config/race_diagnostics.yaml` | Topics, reporting cadence, pose-lag alert threshold. |
 | `config/auto_record.yaml` | Which topics mean "an algorithm is running", which nodes are another recorder, the start/stop delays. |
-| `race_diagnostics/dataset_classifier/` | Grades a recorded run for five uses and writes `qualification.yaml` and `data/dataset_inventory.csv`. Its `__init__.py` lists the public functions; reads bags only, no rclpy. See [dataset qualification](../../docs/run-diagnostics.md#dataset-qualification). |
+| `race_diagnostics/dataset_classifier/` | Grades a recorded run for five uses and writes `qualification.yaml` and `data/dataset_lookup/dataset_inventory.csv`. Its `__init__.py` lists the public functions; reads bags only, no rclpy. See [dataset qualification](../../docs/run-diagnostics.md#dataset-qualification). |
 | `config/classification_rules.yaml` | Every threshold the dataset classifier applies, and the `algorithms:` list that names whose code drove a run (`reactive/gap_follow_node` is team A's, `gap_follow/gap_follow_node` ours). Checked on load: an unknown key, impossible threshold, or two entries it could not tell apart is refused. |
 
 ## Tests

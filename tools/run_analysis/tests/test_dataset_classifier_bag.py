@@ -11,7 +11,7 @@ Oracles:
     itself reported (metadata/params/gap_follow_node.yaml), agree on every run that has both;
   * change detectors (not oracles), labelled where used: every committed qualification.yaml regrades from its own
     stored numbers to its stored grades under the current rules, the small runs re-measure to their committed
-    files byte for byte, and data/dataset_inventory.csv is what the committed qualification files rebuild to.
+    files byte for byte, and data/dataset_lookup/dataset_inventory.csv is what the committed qualification files rebuild to.
     When one fails after a deliberate change to the classifier or its rules, regrade and commit:
         python3 tools/run_analysis/run_triage.py --qualify --all
 """

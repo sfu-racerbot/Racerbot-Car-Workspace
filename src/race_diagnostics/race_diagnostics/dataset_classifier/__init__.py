@@ -7,12 +7,12 @@ Each one is graded usable | conditional | unusable, with the reason. A run
 can be usable for several uses at once. The thresholds live in
 config/classification_rules.yaml, not in this code. The classifier only
 reads the bag and never changes or deletes a recording: it adds
-<run>/qualification.yaml and a row in data/dataset_inventory.csv.
+<run>/qualification.yaml and a row in data/dataset_lookup/dataset_inventory.csv.
 
 Public interface (everything else in this folder is internal):
     classify_run(run_dir)         grade one run, write <run>/qualification.yaml
     classify_all(data_root)       grade every run under data/
-    rebuild_inventory(data_root)  regenerate data/dataset_inventory.csv
+    rebuild_inventory(data_root)  regenerate data/dataset_lookup/dataset_inventory.csv
     load_rules(path=None)         read and check classification_rules.yaml
     write_run_info(run_dir, ...)  write <run>/run_info.yaml when recording starts
 

@@ -471,6 +471,19 @@ def test_regrading_writes_nothing_new(tmp_path, driving):
     assert [p.name for p in run_dir.iterdir() if p.name.startswith('.')] == []
 
 
+def test_the_inventory_lives_in_data_dataset_lookup(tmp_path, driving):
+    # Spec: data/README.md and docs/run-diagnostics.md#dataset-qualification name
+    # data/dataset_lookup/dataset_inventory.csv. The folder does not exist in a fresh
+    # data root, so grading the first run must create it, and must not leave the
+    # inventory at the old data/dataset_inventory.csv place.
+    run_dir, _ = classify(tmp_path, driving)
+    inventory = tmp_path / 'dataset_lookup' / 'dataset_inventory.csv'
+    assert inventory.is_file()
+    assert not (tmp_path / 'dataset_inventory.csv').exists()
+    rows = list(__import__('csv').DictReader(open(inventory)))
+    assert [row['run_id'] for row in rows] == [run_dir.name]
+
+
 def test_a_failed_write_keeps_the_old_file_and_leaves_no_temporary(tmp_path, driving, monkeypatch):
     run_dir, doc = classify(tmp_path, driving)
     path = run_dir / 'qualification.yaml'

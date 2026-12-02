@@ -701,7 +701,7 @@ says which stretches were the races and which were testing.
 
 Every recording can be graded for what it is good for as data. One command
 writes a `qualification.yaml` into each run folder, and one spreadsheet,
-`data/dataset_inventory.csv`, lists every run with its grades. Use it to pick
+`data/dataset_lookup/dataset_inventory.csv`, lists every run with its grades. Use it to pick
 recordings for a study without opening sixty bags by hand.
 
 Once you have picked a run, [dataset-examples.md](dataset-examples.md) has one
@@ -762,7 +762,7 @@ python3 tools/run_analysis/run_triage.py --qualify --all --jobs 4
 # Grade only some runs (refreshes their car's rows of the inventory)
 python3 tools/run_analysis/run_triage.py --qualify data/<id>/racerbot_runs/<time> [more runs]
 
-# Rebuild only data/dataset_inventory.csv, from the qualification files already there
+# Rebuild only data/dataset_lookup/dataset_inventory.csv, from the qualification files already there
 python3 tools/run_analysis/run_triage.py --inventory
 ```
 
@@ -854,7 +854,7 @@ Never edit it by hand: the next regrade overwrites it.
 
 ### The inventory
 
-`data/dataset_inventory.csv` has one row per run folder, for both cars,
+`data/dataset_lookup/dataset_inventory.csv` has one row per run folder, for both cars,
 sorted by car and time. A folder never graded shows `unclassified`.
 
 Its columns, left to right:
@@ -921,7 +921,7 @@ this, the inventory listed team A's three `reactive` runs on car 2
    Its header explains every key.
 2. Regrade: `python3 tools/run_analysis/run_triage.py --qualify --all --jobs 4`.
 3. Commit the rules file together with the changed `qualification.yaml` files
-   and `data/dataset_inventory.csv`.
+   and `data/dataset_lookup/dataset_inventory.csv`.
 
 **If you skip step 2:** the tool suite's `test_dataset_classifier_bag.py`
 fails, naming every run whose stored grades no longer match the rules.
@@ -977,7 +977,7 @@ release at 2.7 m/s.
 
 - **Not run after each recording yet.** Grade by hand after a session (above).
   `tools/save_runs.sh` commits each run's `qualification.yaml` (it is inside
-  `data/<id>/`) but not yet `data/dataset_inventory.csv`.
+  `data/<id>/`) but not yet `data/dataset_lookup/dataset_inventory.csv`.
 - **Carrying is only caught with the wheels still.** A car lifted with its
   wheels turning reads as driven: on the UVic race day, 9 handled gaps were
   missed this way. `race_segments.py`'s tilt-based handling check would catch
