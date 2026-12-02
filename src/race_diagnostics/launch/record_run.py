@@ -170,7 +170,10 @@ def _setup(context, *args, **kwargs):
         # hang on that timer).
         actions.append(ExecuteProcess(
             cmd=[ExecutableInPackage('system_log', 'race_diagnostics'),
-                 '--output', os.path.join(run_dir, 'system')],
+                 '--output', os.path.join(run_dir, 'system'),
+                 # This function runs inside the launch process, system_log's parent.
+                 # Lets it stop even if launch dies while it is still starting.
+                 '--parent-pid', str(os.getpid())],
             name=f'{prefix}system_log',
             output='screen',
         ))

@@ -53,6 +53,8 @@ from sensor_msgs.msg import Joy, LaserScan
 from std_msgs.msg import String
 from tf2_ros import Buffer, TransformException, TransformListener
 
+from race_diagnostics.system_log import follow_parent
+
 
 class RaceDiagNode(Node):
     """Watch every link of the driving pipeline and record what happened."""
@@ -335,6 +337,10 @@ def spin_until_shutdown(node, spin=rclpy.spin, ok=rclpy.ok):
 
 
 def main(args=None):
+    # Stop with the launch that started us, even when it exits without
+    # stopping its children (system_log.follow_parent).
+    if not follow_parent():
+        return
     rclpy.init(args=args)
     node = RaceDiagNode()
     try:

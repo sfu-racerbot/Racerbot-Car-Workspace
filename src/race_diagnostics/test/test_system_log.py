@@ -186,6 +186,96 @@ def test_sigterm_stops_logger_and_tegrastats(tmp_path):
             child.communicate()
 
 
+def test_a_logger_whose_parent_died_before_it_started_stops(tmp_path):
+    # The 2026-12-02 leftover in test_auto_record_node's killed-watcher test: launch
+    # died while system_log was still starting, so the logger read init as its parent,
+    # registered the parent-death signal too late, and ran forever. The parent named
+    # by --parent-pid is the oracle: a shell that exits at once, so by the time the
+    # logger runs, its real parent (init or a subreaper) is not that pid.
+    out = tmp_path / 'out'
+    pidfile = tmp_path / 'logger.pid'
+    command = (f'"{sys.executable}" -m race_diagnostics.system_log --output "{out}" '
+               f'--proc-root "{tmp_path}" --tegrastats tegrastats-not-installed '
+               f'--interval 0.2 --parent-pid $$ 2>"{tmp_path / "err"}" & echo $! > "{pidfile}"')
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(
+        [str(Path(__file__).resolve().parents[1])] + [os.environ.get('PYTHONPATH', '')]))
+    subprocess.run(['sh', '-c', command], check=True, env=env)
+    pid = int(pidfile.read_text())
+    try:
+        deadline = time.monotonic() + 10  # Python startup is ~1 s on the Jetson
+        while time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.05)
+        # oracle: kill(pid, 0) reports ESRCH once the orphan exited (init reaps it).
+        with pytest.raises(ProcessLookupError):
+            os.kill(pid, 0)
+        # It really ran (made its output) rather than refusing its arguments.
+        assert out.is_dir(), (tmp_path / 'err').read_text()
+        assert 'usage:' not in (tmp_path / 'err').read_text()
+    finally:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
+def test_a_parent_that_dies_mid_run_without_a_signal_stops_the_logger(tmp_path, monkeypatch):
+    # PR_SET_PDEATHSIG fires when the forking *thread* exits, and launch is threaded, so
+    # the death signal alone is not trusted: the logger re-checks its parent each tick.
+    module = system_log()
+    monkeypatch.setattr(module, '_set_parent_death_signal', lambda: True)  # signal never comes
+    parents = iter([4242, 4242, 4242])  # oracle: the parent changes after three looks
+    monkeypatch.setattr(module.os, 'getppid', lambda: next(parents, 1))
+    proc = tmp_path / 'proc'
+    proc.mkdir()
+    started = time.monotonic()
+    assert module.main(['--output', str(tmp_path / 'out'), '--proc-root', str(proc),
+                        '--tegrastats', 'tegrastats-not-installed', '--interval', '0.1',
+                        '--duration', '30', '--parent-pid', '4242']) == 0
+    # oracle: a handful of 0.1 s ticks, nowhere near the 30 s duration.
+    assert time.monotonic() - started < 3.0
+
+
+def test_a_burst_of_stop_signals_cannot_deadlock_the_logger(tmp_path):
+    # 2026-12-02, caught with a faulthandler dump of a logger left running by
+    # test_a_killed_watcher_does_not_leave_its_recorder_running: a parent's death
+    # delivers two signals at once (setpriv's SIGINT and our own SIGTERM), and the
+    # handler, re-entered inside threading.Event.set(), waited forever on the lock
+    # it already held. A burst of mixed signals makes that re-entry near certain.
+    proc = tmp_path / 'proc'
+    proc.mkdir()
+    children = []
+    try:
+        for index in range(10):
+            out = tmp_path / f'out{index}'
+            child = subprocess.Popen(
+                [sys.executable, '-m', 'race_diagnostics.system_log', '--output', str(out),
+                 '--proc-root', str(proc), '--tegrastats', 'tegrastats-not-installed',
+                 '--interval', '0.05'], stderr=subprocess.PIPE, text=True)
+            children.append(child)
+            deadline = time.monotonic() + 10
+            while not (out / 'proc.jsonl').exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert (out / 'proc.jsonl').exists()  # past setup: the handlers are installed
+            for _ in range(300):
+                try:
+                    child.send_signal(signal.SIGINT)
+                    child.send_signal(signal.SIGTERM)
+                except ProcessLookupError:
+                    break
+        for child in children:
+            # oracle: a stop request is a normal shutdown; it must end within seconds.
+            child.wait(timeout=5)
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+            child.communicate()
+
+
 def test_record_run_wiring(tmp_path):
     from launch import LaunchContext
     from launch.actions import ExecuteProcess
@@ -211,6 +301,9 @@ def test_record_run_wiring(tmp_path):
     from ament_index_python.packages import get_package_prefix
     script = os.path.join(get_package_prefix('race_diagnostics'), 'lib',
                           'race_diagnostics', 'system_log')
-    assert commands() == [[script, '--output', str(tmp_path / 'run' / 'system')]]
+    # --parent-pid is launch's own pid: _setup runs inside the launch process,
+    # which is here this test process.
+    assert commands() == [[script, '--output', str(tmp_path / 'run' / 'system'),
+                           '--parent-pid', str(os.getpid())]]
     context.launch_configurations['system_log'] = 'false'
     assert commands() == []

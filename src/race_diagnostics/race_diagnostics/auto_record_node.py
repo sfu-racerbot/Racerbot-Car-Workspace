@@ -459,8 +459,12 @@ class AutoRecordNode(Node):
             meta = self.run_dir / 'metadata'
             meta.mkdir(exist_ok=True)
             (meta / 'processes.txt').write_text(_ros_processes())
+            # --parent-pid: setpriv execs, so this process is system_log's parent. If we
+            # die before system_log registers its death signal, it still sees we are
+            # gone instead of running forever under init (2026-12-02).
             self.system = self._spawn([sys.executable, '-m', 'race_diagnostics.system_log',
-                                       '--output', str(self.run_dir / 'system')])
+                                       '--output', str(self.run_dir / 'system'),
+                                       '--parent-pid', str(os.getpid())])
             self.snapshots.append({'path': self.run_dir, 'stopped': False,
                                    'policy': ar.PendingSnapshot(
                                        self.snapshot_release_sec,

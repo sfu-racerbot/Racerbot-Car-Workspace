@@ -11,7 +11,19 @@ changes and new/removed parameters called out explicitly. Upstream
 submodule bumps don't go here (see `docs/git-setup.md`) — this file is
 for changes the team made.
 
-## 2026-11-26 (latest): dataset analysis examples (IMU project)
+## 2026-12-02 (latest): recorder processes no longer outlive their run; dataset inventory moved
+
+A recording whose watcher died could leave processes running for good. On car 1's 2026-11-16 session the recorder was killed and left an unclosed bag. `test_auto_record_node`'s killed-watcher test failed about half the time on the Jetson; after the fixes below it passed 30 times out of 30, and the full `race_diagnostics` suite passed (541 tests). No driving code, parameter or calibration changed.
+
+### race_diagnostics
+
+- **`system_log` could deadlock on its own stop signal.** A parent's death delivers two signals at once (`setpriv`'s SIGINT and the logger's own SIGTERM). The handler called `threading.Event.set()`, and the second signal, landing inside the first handler, waited forever on the lock its own thread held (faulthandler dump). The handler now only sets a flag and wakes the sleep through `signal.set_wakeup_fd`, with no lock.
+- **`system_log` stops if its parent died while it was still starting.** It used to read its parent after Python started (about 1 s on the Jetson), so a parent already gone looked like init and passed. New `--parent-pid`: `record_run.py` and `auto_record` pass their own pid, and the logger also re-checks its parent every sample.
+- **`race_diag_node` and `snapshot_params` stop with the launch that started them** (`system_log.follow_parent`, a SIGINT on parent death). `record_run.py`'s last resort when its own shutdown hangs is `os._exit`, which stops none of its children; they ran on under init.
+- New tests: a burst of stop signals (`test_system_log.py`), a parent gone before start and mid-run, and a SIGKILLed `record_run.py` launch leaving no process (`test_record_run_shutdown.py`). Each was seen to fail with its fix removed.
+- The dataset inventory moved to `data/dataset_lookup/dataset_inventory.csv`, with a how-to `README.md` beside it. The classifier creates the folder if it is missing.
+
+## 2026-11-26: dataset analysis examples (IMU project)
 
 One offline analysis per dataset use, so a graded run can be turned into numbers for state estimation and pure pursuit: localization, velocity estimation, steering response, lateral acceleration and algorithm accuracy. Each gives the model, the topics, measured against predicted, plots and metrics, and its limits. See `docs/dataset-examples.md`.
 

@@ -82,6 +82,42 @@ def test_one_sigint_stops_every_recorder_process_without_escalation(tmp_path):
             proc.wait(timeout=10.0)
 
 
+def test_a_launch_that_dies_without_stopping_anything_leaves_no_process(tmp_path):
+    """record_run.py's last resort when its own shutdown hangs is os._exit
+    (LAUNCH_EXIT_AFTER_SEC), which stops none of its children. SIGKILL is the same
+    exit. Each child must notice by itself: race_diag_node ran on under init
+    after it (2026-12-02, test_auto_record_node's killed-watcher test)."""
+    run = tmp_path / 'run'
+    run.mkdir()
+    log_path = tmp_path / 'launch.log'
+    with open(log_path, 'w') as log:
+        proc = subprocess.Popen(
+            ['ros2', 'launch', 'race_diagnostics', 'record_run.py',
+             f'run_directory:={run}', 'record_bag:=false', 'name_prefix:=orphan_test_'],
+            stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+            start_new_session=True)
+    try:
+        samples = run / 'system' / 'proc.jsonl'
+        assert wait_for(lambda: samples.exists() and samples.stat().st_size > 0, timeout=30.0), \
+            log_path.read_text()
+        assert wait_for(lambda: 'STATUS:' in log_path.read_text(), timeout=30.0), \
+            log_path.read_text()   # race_diag_node is spinning
+        assert len(group_members(proc.pid)) >= 3   # launch, race_diag_node, system_log at least
+        os.kill(proc.pid, signal.SIGKILL)   # the launch only, not its group
+        proc.wait(timeout=10.0)
+        # oracle: the session leader's group holds every process it started, and
+        # the rclpy nodes' normal SIGINT shutdown takes well under 10 s.
+        assert wait_for(lambda: group_members(proc.pid) == [], timeout=10.0), \
+            (group_members(proc.pid), log_path.read_text()[-2000:])
+    finally:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        if proc.poll() is None:
+            proc.wait(timeout=10.0)
+
+
 def test_system_log_is_launched_without_the_ros2_run_wrapper(tmp_path):
     """`ros2 run` swallows SIGINT and waits for a terminal to signal the
     group (ros2run/api/__init__.py run_executable), so launch's SIGINT,
@@ -108,7 +144,9 @@ def test_system_log_is_launched_without_the_ros2_run_wrapper(tmp_path):
     # oracle: the installed console script, per setup.py's entry point.
     assert os.path.basename(cmd[0]) == 'system_log', cmd
     assert Path(cmd[0]).parent.name == 'race_diagnostics', cmd
-    assert cmd[1:] == ['--output', str(tmp_path / 'run' / 'system')], cmd
+    # --parent-pid: _setup runs inside the launch process, here this test process.
+    assert cmd[1:] == ['--output', str(tmp_path / 'run' / 'system'),
+                       '--parent-pid', str(os.getpid())], cmd
 
 
 def test_snapshot_launch_is_optional_and_standby_reaches_probe(tmp_path):

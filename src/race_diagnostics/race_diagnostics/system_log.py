@@ -5,10 +5,10 @@ import json
 import math
 import os
 from pathlib import Path
+import select
 import signal
 import subprocess
 import sys
-import threading
 import time
 
 
@@ -111,12 +111,29 @@ class ProcSampler:
         return records
 
 
-def _set_parent_death_signal() -> bool:
-    """Ask Linux to SIGTERM the calling process when its parent dies."""
+def set_parent_death_signal(sig=signal.SIGTERM) -> bool:
+    """Ask Linux to send `sig` to the calling process when its parent dies."""
     if not sys.platform.startswith('linux'):
         return False
     libc = ctypes.CDLL(None, use_errno=True)
-    return libc.prctl(1, signal.SIGTERM, 0, 0, 0) == 0  # PR_SET_PDEATHSIG
+    return libc.prctl(1, int(sig), 0, 0, 0) == 0  # PR_SET_PDEATHSIG
+
+
+def follow_parent(sig=signal.SIGINT) -> bool:
+    """For a node launch starts: have Linux send `sig` when our parent dies.
+
+    rclpy turns SIGINT into the node's normal shutdown. Needed because
+    record_run.py's last resort, when its own shutdown hangs, is os._exit
+    (LAUNCH_EXIT_AFTER_SEC), which stops none of its children: they ran on under
+    init (2026-12-02). False if the parent is already gone: then don't start.
+    """
+    parent = os.getppid()
+    set_parent_death_signal(sig)
+    return parent != 1 and os.getppid() == parent
+
+
+def _set_parent_death_signal() -> bool:
+    return set_parent_death_signal(signal.SIGTERM)
 
 
 def _prepare_tegrastats_child(expected_parent):
@@ -138,6 +155,42 @@ def start_tegrastats(out_path, binary='tegrastats', interval_ms=1000, log=print)
         return None
 
 
+class _StopRequest:
+    """A stop flag a signal handler can set safely.
+
+    The handler only assigns an attribute: no lock. threading.Event.set() takes a
+    lock, and a parent's death delivers two signals at once (setpriv's SIGINT and
+    our own SIGTERM). The second handler, run inside the first one's Event.set(),
+    waited forever on the lock its own thread held (2026-12-02, faulthandler dump
+    of a logger left running for good). The sleep wakes through signal.set_wakeup_fd,
+    which the interpreter writes from C, also without a lock.
+    """
+
+    def __init__(self):
+        self.requested = False
+        self._read, self._write = os.pipe()
+        os.set_blocking(self._read, False)
+        os.set_blocking(self._write, False)
+        self._previous_wakeup = signal.set_wakeup_fd(self._write, warn_on_full_buffer=False)
+
+    def set(self, *_):
+        self.requested = True
+
+    def wait(self, timeout):
+        if not self.requested and timeout > 0:
+            select.select([self._read], [], [], timeout)
+        try:
+            while os.read(self._read, 512):
+                pass
+        except BlockingIOError:
+            pass
+
+    def close(self):
+        signal.set_wakeup_fd(self._previous_wakeup)
+        os.close(self._read)
+        os.close(self._write)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', required=True)
@@ -145,23 +198,34 @@ def main(argv=None) -> int:
     parser.add_argument('--proc-root', default='/proc')
     parser.add_argument('--tegrastats', default='tegrastats')
     parser.add_argument('--duration', type=float, default=math.inf)
+    parser.add_argument('--parent-pid', type=int, default=None,
+                        help='The process that started this one (record_run.py passes '
+                             "launch's pid). Stop as soon as it is not our parent, including "
+                             'if it died before this process got far enough to notice.')
     args = parser.parse_args(argv)
     if not math.isfinite(args.interval) or args.interval <= 0 or args.duration < 0 or math.isnan(args.duration):
         parser.error('interval must be positive and finite; duration must be nonnegative')
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
-    stop = threading.Event()
+    stop = _StopRequest()
     previous_handlers = {}
     for sig in (signal.SIGINT, signal.SIGTERM):
-        previous_handlers[sig] = signal.signal(sig, lambda *_: stop.set())
+        previous_handlers[sig] = signal.signal(sig, stop.set)
     # The parent (launch, or a `ros2 run` wrapper) can die without signalling
-    # us. Linux delivers SIGTERM if it does, including during setup.
-    parent = os.getppid()
+    # us. Linux delivers SIGTERM if it does, but only once registered, and only
+    # when the forking *thread* exits. So also compare against the parent we were
+    # meant to have: if launch died during our ~1 s Python startup, os.getppid()
+    # is already init and would look normal, and we would run forever.
+    parent = args.parent_pid if args.parent_pid is not None else os.getppid()
+
+    def orphaned():
+        return os.getppid() != parent
+
     if sys.platform.startswith('linux'):
         if not _set_parent_death_signal():
             print('Warning: cannot register parent-death signal', file=sys.stderr, flush=True)
-        if os.getppid() != parent:
-            stop.set()
+    if orphaned():
+        stop.set()
     tegra = None
     try:
         tegra = start_tegrastats(output / 'tegrastats.log', binary=args.tegrastats,
@@ -169,7 +233,9 @@ def main(argv=None) -> int:
         sampler = ProcSampler(args.proc_root)
         start = time.monotonic()
         with (output / 'proc.jsonl').open('a') as handle:
-            while not stop.is_set() and time.monotonic() - start < args.duration:
+            while not stop.requested and time.monotonic() - start < args.duration:
+                if orphaned():
+                    break
                 try:
                     for record in sampler.sample():
                         handle.write(json.dumps(record) + '\n')
@@ -189,6 +255,7 @@ def main(argv=None) -> int:
                 tegra.wait()
         for sig, handler in previous_handlers.items():
             signal.signal(sig, handler)
+        stop.close()
     return 0
 
 

@@ -26,6 +26,7 @@ from rclpy.parameter import parameter_value_to_python
 import yaml
 
 from race_diagnostics.run_metadata import NodeWatch, params_tree
+from race_diagnostics.system_log import follow_parent
 
 POLL_S = 2.0
 
@@ -71,6 +72,9 @@ def main(argv=None):
     out = Path(args.output).expanduser()
     out.mkdir(parents=True, exist_ok=True)
 
+    # Stop with the launch that started us (system_log.follow_parent).
+    if not follow_parent():
+        return
     rclpy.init(args=ros_args)
     node = Node('snapshot_params')
     watch = NodeWatch(ignore={node.get_fully_qualified_name()})
