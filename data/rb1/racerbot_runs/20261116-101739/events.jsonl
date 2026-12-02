@@ -1,0 +1,231 @@
+{"t": 1794853073.7016308, "category": "armed", "message": "probe armed (subscribe-only); waiting for the stack"}
+{"t": 1794853073.70501, "category": "first_message", "message": "first scan: 1081 beams, frame_id=laser", "topic": "scan"}
+{"t": 1794853073.7059417, "category": "first_message", "message": "first drive: speed=0.00m/s", "topic": "drive"}
+{"t": 1794853073.7158816, "category": "first_message", "message": "first joy: 11 buttons", "topic": "joy"}
+{"t": 1794853073.7202892, "category": "first_message", "message": "first odom: linear.x=+0.00m/s", "topic": "odom"}
+{"t": 1794853073.8567185, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.0, "cmd_speed": 0.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794853074.3466308, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794853085.8907373, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794853095.643144, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794853095.7309191, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794853095.8312438, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794853096.856551, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +2.13m/s | drive=ok cmd=2.00m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 2.13, "cmd_speed": 2.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794853107.5239403, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794853107.724495, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794853116.5844252, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794853117.8560061, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.0, "cmd_speed": 0.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794853118.3936303, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794853128.3736458, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794853535.1922977, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794853535.1940053, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794853535.3543448, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794853535.8559854, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +1.05m/s | drive=ok cmd=1.99m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 1.05, "cmd_speed": 1.99, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794853536.0067499, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794853537.444462, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794853537.650615, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794853542.8702788, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794853543.3935444, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794853547.3947647, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794853555.8560677, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +1.96m/s | drive=ok cmd=1.62m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 1.96, "cmd_speed": 1.62, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794853561.7436988, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794853563.9883244, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794853564.865013, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794853575.8566983, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.0, "cmd_speed": 0.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794854117.4055316, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794854117.8559833, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.67m/s | drive=ok cmd=1.62m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.67, "cmd_speed": 1.62, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794854118.5189707, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794854119.1177666, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794854124.3742971, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794854125.223124, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794854126.662309, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794854130.0304337, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794854130.1904032, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794854132.8781617, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794854136.4142494, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794854136.8626919, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794854137.1788957, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794854137.6422937, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794854137.8559868, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=1.40m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.0, "cmd_speed": 1.4, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794854138.0710425, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794854138.9940698, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794854139.2501316, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794854140.0552895, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794854140.2224545, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794854157.8559735, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.0, "cmd_speed": 0.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794854757.8559804, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.0, "cmd_speed": 0.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794854902.078198, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794854902.8559859, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +1.78m/s | drive=ok cmd=0.40m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 1.78, "cmd_speed": 0.4, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794854923.8559945, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +1.80m/s | drive=ok cmd=1.62m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 1.8, "cmd_speed": 1.62, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794854944.1452377, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794854944.8559878, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.40m/s | drive=ok cmd=0.00m/s | LB=released", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.4, "cmd_speed": 0.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794854964.6274805, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794854964.6303704, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794854964.856003, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.0, "cmd_speed": 0.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794855024.8940432, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794855025.8559806, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +2.18m/s | drive=ok cmd=2.00m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 2.18, "cmd_speed": 2.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794855045.856181, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +2.18m/s | drive=ok cmd=1.68m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 2.18, "cmd_speed": 1.68, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794855054.4278736, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794855057.4556851, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794855057.9114497, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794855059.1227732, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794855065.8562796, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +2.33m/s | drive=ok cmd=2.00m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 2.33, "cmd_speed": 2.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794855068.9763517, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794855080.341043, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794855085.7586846, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794855086.8560684, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.0, "cmd_speed": 0.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794855687.8559816, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.0, "cmd_speed": 0.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794855837.3210025, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794855837.856321, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +1.35m/s | drive=ok cmd=2.00m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 1.35, "cmd_speed": 2.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794855841.616914, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794855858.8559484, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.0, "cmd_speed": 0.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794856458.8559556, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.0, "cmd_speed": 0.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794856738.2967126, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856738.4738119, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856739.1182096, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856739.2532413, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856739.5807881, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856739.8560498, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.09m/s | drive=ok cmd=1.38m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.09, "cmd_speed": 1.38, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794856740.5256815, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856745.8936968, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856746.0456448, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856747.841374, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856758.4259336, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856760.8559923, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.0, "cmd_speed": 0.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794856761.4734716, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856761.849615, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856762.3579266, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856762.97413, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856764.3254597, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856764.7296777, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856764.8619294, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856765.5863156, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856766.2787023, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856766.7657166, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856767.505953, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856768.5469801, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856778.9503222, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856781.8562357, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +1.77m/s | drive=ok cmd=1.76m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 1.77, "cmd_speed": 1.76, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794856791.2633662, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856802.856002, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.0, "cmd_speed": 0.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794856817.9392843, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856822.8567188, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +2.09m/s | drive=ok cmd=1.62m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 2.09, "cmd_speed": 1.62, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794856825.3257332, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856829.8496954, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856836.3003407, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856836.3881762, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856836.535896, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856836.6033652, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856844.8559997, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.58m/s | drive=ok cmd=0.21m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.58, "cmd_speed": 0.21, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794856845.9522605, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856846.0596907, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856846.6577506, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856846.8081865, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856847.0884316, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856847.3668933, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856847.5323455, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856847.752618, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856848.0080707, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856849.5756838, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856850.1641715, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856862.1823983, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856862.364023, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856862.6487167, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856862.7632518, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856862.9323704, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856863.0681012, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856863.2087004, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856863.6086104, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856864.2038007, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856864.925639, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856864.9286118, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856865.0126364, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856865.632961, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856865.7843263, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856865.856146, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.48m/s | drive=ok cmd=0.00m/s | LB=released", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.48, "cmd_speed": 0.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794856865.9733868, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856866.1319928, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856866.2559805, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856866.6450765, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856866.8190057, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856867.0565445, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856867.2417743, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856867.7970324, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856868.101503, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856868.3962214, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856868.5283642, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856869.2980807, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856869.735067, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856870.33754, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856871.8763433, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856871.8845258, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856871.9967086, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856872.9017437, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856873.329193, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856880.7728145, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856881.2487917, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856884.5255692, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856884.6612542, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856885.8560624, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.38m/s | drive=ok cmd=0.40m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.38, "cmd_speed": 0.4, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794856890.517355, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856891.998235, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856892.966378, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856894.2095885, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856894.8693469, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856900.0292678, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856903.2015557, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856905.529652, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856906.8559475, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +2.27m/s | drive=ok cmd=1.77m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 2.27, "cmd_speed": 1.77, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794856910.7135973, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856912.8746493, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856912.8787854, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856912.969363, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856914.1341429, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856915.7188997, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856917.234468, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856918.4451015, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856924.374168, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856924.8900766, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794856925.0864697, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794856926.8572133, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.0, "cmd_speed": 0.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794857020.1612725, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857020.8559847, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +1.52m/s | drive=ok cmd=2.00m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 1.52, "cmd_speed": 2.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794857022.8086371, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794857026.5885868, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857027.6209242, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794857031.0367455, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857031.041031, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794857031.1034787, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857038.9815042, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794857039.616887, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857040.0430233, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794857040.8574293, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.0, "cmd_speed": 0.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794857042.1575499, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857042.304649, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794857042.8936095, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857043.0224345, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794857043.3637109, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857043.4698396, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794857043.7020786, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857043.9496534, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794857044.2136407, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857044.7013652, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794857065.5941553, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857065.8559728, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.07m/s | drive=ok cmd=1.27m/s | LB=held", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.07, "cmd_speed": 1.27, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794857075.2142437, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794857075.423012, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857076.1619122, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794857076.624103, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857077.1498983, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794857077.1580768, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857077.9843938, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794857078.29873, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857078.590487, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794857078.8818965, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857081.079535, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794857086.8559954, "category": "status", "message": "scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released", "pose_lag_sec": null, "pose_lag_max_sec": 0.0, "tf_ok": false, "speed": 0.0, "cmd_speed": 0.0, "pose_frozen": false, "occupied_cells": null}
+{"t": 1794857153.2732058, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857153.5007217, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794857153.6761167, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857153.83696, "category": "deadman", "message": "LB released", "held": false}
+{"t": 1794857153.976251, "category": "deadman", "message": "LB held", "held": true}
+{"t": 1794857154.1263034, "category": "deadman", "message": "LB released", "held": false}

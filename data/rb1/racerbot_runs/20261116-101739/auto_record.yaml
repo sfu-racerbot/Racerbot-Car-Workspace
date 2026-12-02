@@ -1,0 +1,23 @@
+standby_prepared: '2026-11-16T10:17:39-08:00'
+started_by: auto_record (bringup); turn off with record:=false
+started: '2026-11-16T10:17:53-08:00'
+algorithms:
+  /drive:
+  - /gap_follow_node
+nodes:
+- /ackermann_mux
+- /ackermann_to_vesc_node
+- /auto_race_diag_node
+- /auto_record
+- /auto_rosbag2_recorder
+- /foxglove_bridge
+- /gap_follow_node
+- /imu_bridge_node
+- /joy
+- /static_baselink_to_laser
+- /urg_node
+- /vehicle_state_node
+- /vesc_driver_node
+- /vesc_to_odom_node
+params_snapshot: started
+bag_live_sec: 2.0

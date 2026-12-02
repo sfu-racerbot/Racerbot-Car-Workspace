@@ -1,0 +1,327 @@
+[INFO] [launch]: All log files can be found below /home/racerbotcar-1/.ros/log/2026-11-16-10-17-40-213173-racerbot-car1-40899
+[INFO] [launch]: Default logging verbosity is set to INFO
+[WARN] [ros2bag]: Positional "topics" argument deprecated. Please use optional "--topics" argument instead.
+stdin is not a terminal device. Keyboard handling disabled.[INFO] [1794853060.432323907] [auto_rosbag2_recorder]: Press SPACE for pausing/resuming
+[INFO] [1794853060.432337795] [auto_rosbag2_recorder]: Event publisher thread: Started
+[INFO] [1794853060.441943007] [auto_rosbag2_recorder]: Starting recording to '/home/racerbotcar-1/racerbot-ws/data/rb1/racerbot_runs/20261116-101739/bag'
+[INFO] [1794853060.447835451] [auto_rosbag2_recorder]: Subscribed to topic '/rosout'
+[INFO] [1794853060.448088102] [auto_rosbag2_recorder]: Listening for topics...
+[INFO] [1794853060.448111783] [auto_rosbag2_recorder]: Topics discovery started.
+[INFO] [1794853060.448143880] [auto_rosbag2_recorder]: Wait for recording: Press SPACE to start.
+[INFO] [1794853060.527281478] [auto_rosbag2_recorder]: Subscribed to topic '/joy'
+[INFO] [1794853060.531749446] [auto_rosbag2_recorder]: Subscribed to topic '/parameter_events'
+[INFO] [1794853060.542139235] [auto_rosbag2_recorder]: Subscribed to topic '/diagnostics'
+[INFO] [1794853060.551849731] [auto_rosbag2_recorder]: Subscribed to topic '/odom'
+[INFO] [1794853060.555535520] [auto_rosbag2_recorder]: Subscribed to topic '/scan'
+[INFO] [1794853060.563266700] [auto_rosbag2_recorder]: Subscribed to topic '/tf'
+[INFO] [launch.user]: Recording run to: /home/racerbotcar-1/racerbot-ws/data/rb1/racerbot_runs/20261116-101739
+[INFO] [race_diag_node-1]: process started with pid [41089]
+[INFO] [1794853061.820370463] [auto_rosbag2_recorder]: Subscribed to topic '/ackermann_cmd'
+[INFO] [1794853061.825929325] [auto_rosbag2_recorder]: Subscribed to topic '/sensors/imu/raw'
+[INFO] [1794853061.834245905] [auto_rosbag2_recorder]: Subscribed to topic '/sensors/core'
+[INFO] [1794853061.842080064] [auto_rosbag2_recorder]: Subscribed to topic '/sensors/servo_position_command'
+[INFO] [1794853061.855013706] [auto_rosbag2_recorder]: Subscribed to topic '/commands/servo/position'
+[INFO] [1794853061.859594798] [auto_rosbag2_recorder]: Subscribed to topic '/commands/motor/speed'
+[INFO] [1794853061.863429714] [auto_rosbag2_recorder]: Subscribed to topic '/tf_static'
+[INFO] [1794853071.553827004] [auto_rosbag2_recorder]: Subscribed to topic '/imu/vesc/data'
+[INFO] [1794853071.562055320] [auto_rosbag2_recorder]: Subscribed to topic '/imu_bridge/wheel_odom'
+[INFO] [1794853071.564716681] [auto_rosbag2_recorder]: Subscribed to topic '/imu/data'
+[INFO] [1794853071.582924717] [auto_rosbag2_recorder]: Subscribed to topic '/imu/bno/raw'
+[INFO] [1794853071.594230860] [auto_rosbag2_recorder]: Subscribed to topic '/imu/bno/data'
+[INFO] [1794853071.957502992] [auto_rosbag2_recorder]: Subscribed to topic '/odom/fused'
+[INFO] [1794853071.979082466] [auto_rosbag2_recorder]: Subscribed to topic '/odom/imu'
+[INFO] [1794853071.986699685] [auto_rosbag2_recorder]: Subscribed to topic '/steering/measured'
+[INFO] [1794853073.027244446] [auto_rosbag2_recorder]: Subscribed to topic '/drive'
+[INFO] [1794853073.044735745] [auto_rosbag2_recorder]: Subscribed to topic '/drive_intent'
+[race_diag_node-1] [10:17:53] ARMED: probe armed (subscribe-only); waiting for the stack
+[race_diag_node-1] [10:17:53] FIRST_MESSAGE: first scan: 1081 beams, frame_id=laser
+[race_diag_node-1] [10:17:53] FIRST_MESSAGE: first drive: speed=0.00m/s
+[race_diag_node-1] [10:17:53] FIRST_MESSAGE: first joy: 11 buttons
+[race_diag_node-1] [10:17:53] FIRST_MESSAGE: first odom: linear.x=+0.00m/s
+[race_diag_node-1] [10:17:53] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released
+[race_diag_node-1] [10:17:54] DEADMAN: LB held
+[race_diag_node-1] [10:18:05] DEADMAN: LB released
+[INFO] [1794853092.678690444] [auto_snapshot_params]: 12 parameter snapshots written to /home/racerbotcar-1/racerbot-ws/data/rb1/racerbot_runs/20261116-101739/metadata/params
+[race_diag_node-1] [10:18:15] DEADMAN: LB held
+[race_diag_node-1] [10:18:15] DEADMAN: LB released
+[race_diag_node-1] [10:18:15] DEADMAN: LB held
+[race_diag_node-1] [10:18:16] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +2.13m/s | drive=ok cmd=2.00m/s | LB=held
+[race_diag_node-1] [10:18:27] DEADMAN: LB released
+[race_diag_node-1] [10:18:27] DEADMAN: LB held
+[race_diag_node-1] [10:18:36] DEADMAN: LB released
+[race_diag_node-1] [10:18:37] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released
+[race_diag_node-1] [10:18:38] DEADMAN: LB held
+[race_diag_node-1] [10:18:48] DEADMAN: LB released
+[INFO] [1794853144.744303987] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794853215.653507529] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794853286.550962479] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794853357.405261302] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794853428.286139674] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794853499.184070163] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [10:25:35] DEADMAN: LB held
+[race_diag_node-1] [10:25:35] DEADMAN: LB released
+[race_diag_node-1] [10:25:35] DEADMAN: LB held
+[race_diag_node-1] [10:25:35] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +1.05m/s | drive=ok cmd=1.99m/s | LB=held
+[race_diag_node-1] [10:25:36] DEADMAN: LB released
+[race_diag_node-1] [10:25:37] DEADMAN: LB held
+[race_diag_node-1] [10:25:37] DEADMAN: LB released
+[race_diag_node-1] [10:25:42] DEADMAN: LB held
+[race_diag_node-1] [10:25:43] DEADMAN: LB released
+[race_diag_node-1] [10:25:47] DEADMAN: LB held
+[race_diag_node-1] [10:25:55] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +1.96m/s | drive=ok cmd=1.62m/s | LB=held
+[race_diag_node-1] [10:26:01] DEADMAN: LB released
+[race_diag_node-1] [10:26:03] DEADMAN: LB held
+[race_diag_node-1] [10:26:04] DEADMAN: LB released
+[INFO] [1794853570.091073724] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [10:26:15] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released
+[INFO] [1794853640.990837523] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794853711.909664754] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794853782.850911379] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794853853.781123873] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794853924.698816577] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794853995.538911106] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794854066.398107810] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [10:35:17] DEADMAN: LB held
+[race_diag_node-1] [10:35:17] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.67m/s | drive=ok cmd=1.62m/s | LB=held
+[race_diag_node-1] [10:35:18] DEADMAN: LB released
+[race_diag_node-1] [10:35:19] DEADMAN: LB held
+[race_diag_node-1] [10:35:24] DEADMAN: LB released
+[race_diag_node-1] [10:35:25] DEADMAN: LB held
+[race_diag_node-1] [10:35:26] DEADMAN: LB released
+[race_diag_node-1] [10:35:30] DEADMAN: LB held
+[race_diag_node-1] [10:35:30] DEADMAN: LB released
+[race_diag_node-1] [10:35:32] DEADMAN: LB held
+[race_diag_node-1] [10:35:36] DEADMAN: LB released
+[race_diag_node-1] [10:35:36] DEADMAN: LB held
+[race_diag_node-1] [10:35:37] DEADMAN: LB released
+[INFO] [1794854137.284140603] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [10:35:37] DEADMAN: LB held
+[race_diag_node-1] [10:35:37] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=1.40m/s | LB=held
+[race_diag_node-1] [10:35:38] DEADMAN: LB released
+[race_diag_node-1] [10:35:38] DEADMAN: LB held
+[race_diag_node-1] [10:35:39] DEADMAN: LB released
+[race_diag_node-1] [10:35:40] DEADMAN: LB held
+[race_diag_node-1] [10:35:40] DEADMAN: LB released
+[race_diag_node-1] [10:35:57] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released
+[INFO] [1794854208.133709753] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794854279.001769964] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794854349.886536879] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794854420.768604958] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794854491.641856685] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794854562.490822250] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794854633.384142363] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794854704.276514996] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [10:45:57] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released
+[INFO] [1794854775.142235674] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794854846.042784428] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [10:48:22] DEADMAN: LB held
+[race_diag_node-1] [10:48:22] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +1.78m/s | drive=ok cmd=0.40m/s | LB=held
+[INFO] [1794854916.938884047] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [10:48:43] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +1.80m/s | drive=ok cmd=1.62m/s | LB=held
+[race_diag_node-1] [10:49:04] DEADMAN: LB released
+[race_diag_node-1] [10:49:04] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.40m/s | drive=ok cmd=0.00m/s | LB=released
+[race_diag_node-1] [10:49:24] DEADMAN: LB held
+[race_diag_node-1] [10:49:24] DEADMAN: LB released
+[race_diag_node-1] [10:49:24] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released
+[INFO] [1794854988.021684488] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [10:50:24] DEADMAN: LB held
+[race_diag_node-1] [10:50:25] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +2.18m/s | drive=ok cmd=2.00m/s | LB=held
+[race_diag_node-1] [10:50:45] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +2.18m/s | drive=ok cmd=1.68m/s | LB=held
+[race_diag_node-1] [10:50:54] DEADMAN: LB released
+[race_diag_node-1] [10:50:57] DEADMAN: LB held
+[race_diag_node-1] [10:50:57] DEADMAN: LB released
+[race_diag_node-1] [10:50:59] DEADMAN: LB held
+[INFO] [1794855059.222901449] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [10:51:05] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +2.33m/s | drive=ok cmd=2.00m/s | LB=held
+[race_diag_node-1] [10:51:08] DEADMAN: LB released
+[race_diag_node-1] [10:51:20] DEADMAN: LB held
+[race_diag_node-1] [10:51:25] DEADMAN: LB released
+[race_diag_node-1] [10:51:26] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released
+[INFO] [1794855130.276261883] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794855201.085505516] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794855271.926535086] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794855342.743752643] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794855413.569460226] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794855484.426236501] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794855555.298532930] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794855626.209289529] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [11:01:27] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released
+[INFO] [1794855697.095419929] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794855767.958826859] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [11:03:57] DEADMAN: LB held
+[race_diag_node-1] [11:03:57] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +1.35m/s | drive=ok cmd=2.00m/s | LB=held
+[INFO] [1794855838.804938665] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [11:04:01] DEADMAN: LB released
+[race_diag_node-1] [11:04:18] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released
+[INFO] [1794855909.758822643] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794855980.654750781] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794856051.541025240] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794856122.381049841] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794856193.253025961] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794856264.122359356] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794856335.008418426] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794856405.898814190] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [11:14:18] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released
+[INFO] [1794856476.764542192] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794856547.642946679] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794856618.482838516] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794856689.399930783] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [11:18:58] DEADMAN: LB held
+[race_diag_node-1] [11:18:58] DEADMAN: LB released
+[race_diag_node-1] [11:18:59] DEADMAN: LB held
+[race_diag_node-1] [11:18:59] DEADMAN: LB released
+[race_diag_node-1] [11:18:59] DEADMAN: LB held
+[race_diag_node-1] [11:18:59] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.09m/s | drive=ok cmd=1.38m/s | LB=held
+[race_diag_node-1] [11:19:00] DEADMAN: LB released
+[race_diag_node-1] [11:19:05] DEADMAN: LB held
+[race_diag_node-1] [11:19:06] DEADMAN: LB released
+[race_diag_node-1] [11:19:07] DEADMAN: LB held
+[race_diag_node-1] [11:19:18] DEADMAN: LB released
+[INFO] [1794856760.276216376] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [11:19:20] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released
+[race_diag_node-1] [11:19:21] DEADMAN: LB held
+[race_diag_node-1] [11:19:21] DEADMAN: LB released
+[race_diag_node-1] [11:19:22] DEADMAN: LB held
+[race_diag_node-1] [11:19:22] DEADMAN: LB released
+[race_diag_node-1] [11:19:24] DEADMAN: LB held
+[race_diag_node-1] [11:19:24] DEADMAN: LB released
+[race_diag_node-1] [11:19:24] DEADMAN: LB held
+[race_diag_node-1] [11:19:25] DEADMAN: LB released
+[race_diag_node-1] [11:19:26] DEADMAN: LB held
+[race_diag_node-1] [11:19:26] DEADMAN: LB released
+[race_diag_node-1] [11:19:27] DEADMAN: LB held
+[race_diag_node-1] [11:19:28] DEADMAN: LB released
+[race_diag_node-1] [11:19:38] DEADMAN: LB held
+[race_diag_node-1] [11:19:41] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +1.77m/s | drive=ok cmd=1.76m/s | LB=held
+[race_diag_node-1] [11:19:51] DEADMAN: LB released
+[race_diag_node-1] [11:20:02] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released
+[race_diag_node-1] [11:20:17] DEADMAN: LB held
+[race_diag_node-1] [11:20:22] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +2.09m/s | drive=ok cmd=1.62m/s | LB=held
+[race_diag_node-1] [11:20:25] DEADMAN: LB released
+[race_diag_node-1] [11:20:29] DEADMAN: LB held
+[INFO] [1794856831.131514464] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [11:20:36] DEADMAN: LB released
+[race_diag_node-1] [11:20:36] DEADMAN: LB held
+[race_diag_node-1] [11:20:36] DEADMAN: LB released
+[race_diag_node-1] [11:20:36] DEADMAN: LB held
+[race_diag_node-1] [11:20:44] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.58m/s | drive=ok cmd=0.21m/s | LB=held
+[race_diag_node-1] [11:20:45] DEADMAN: LB released
+[race_diag_node-1] [11:20:46] DEADMAN: LB held
+[race_diag_node-1] [11:20:46] DEADMAN: LB released
+[race_diag_node-1] [11:20:46] DEADMAN: LB held
+[race_diag_node-1] [11:20:47] DEADMAN: LB released
+[race_diag_node-1] [11:20:47] DEADMAN: LB held
+[race_diag_node-1] [11:20:47] DEADMAN: LB released
+[race_diag_node-1] [11:20:47] DEADMAN: LB held
+[race_diag_node-1] [11:20:48] DEADMAN: LB released
+[race_diag_node-1] [11:20:49] DEADMAN: LB held
+[race_diag_node-1] [11:20:50] DEADMAN: LB released
+[race_diag_node-1] [11:21:02] DEADMAN: LB held
+[race_diag_node-1] [11:21:02] DEADMAN: LB released
+[race_diag_node-1] [11:21:02] DEADMAN: LB held
+[race_diag_node-1] [11:21:02] DEADMAN: LB released
+[race_diag_node-1] [11:21:02] DEADMAN: LB held
+[race_diag_node-1] [11:21:03] DEADMAN: LB released
+[race_diag_node-1] [11:21:03] DEADMAN: LB held
+[race_diag_node-1] [11:21:03] DEADMAN: LB released
+[race_diag_node-1] [11:21:04] DEADMAN: LB held
+[race_diag_node-1] [11:21:04] DEADMAN: LB released
+[race_diag_node-1] [11:21:04] DEADMAN: LB held
+[race_diag_node-1] [11:21:05] DEADMAN: LB released
+[race_diag_node-1] [11:21:05] DEADMAN: LB held
+[race_diag_node-1] [11:21:05] DEADMAN: LB released
+[race_diag_node-1] [11:21:05] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.48m/s | drive=ok cmd=0.00m/s | LB=released
+[race_diag_node-1] [11:21:05] DEADMAN: LB held
+[race_diag_node-1] [11:21:06] DEADMAN: LB released
+[race_diag_node-1] [11:21:06] DEADMAN: LB held
+[race_diag_node-1] [11:21:06] DEADMAN: LB released
+[race_diag_node-1] [11:21:06] DEADMAN: LB held
+[race_diag_node-1] [11:21:07] DEADMAN: LB released
+[race_diag_node-1] [11:21:07] DEADMAN: LB held
+[race_diag_node-1] [11:21:07] DEADMAN: LB released
+[race_diag_node-1] [11:21:08] DEADMAN: LB held
+[race_diag_node-1] [11:21:08] DEADMAN: LB released
+[race_diag_node-1] [11:21:08] DEADMAN: LB held
+[race_diag_node-1] [11:21:09] DEADMAN: LB released
+[race_diag_node-1] [11:21:09] DEADMAN: LB held
+[race_diag_node-1] [11:21:10] DEADMAN: LB released
+[race_diag_node-1] [11:21:11] DEADMAN: LB held
+[race_diag_node-1] [11:21:11] DEADMAN: LB released
+[race_diag_node-1] [11:21:11] DEADMAN: LB held
+[race_diag_node-1] [11:21:12] DEADMAN: LB released
+[race_diag_node-1] [11:21:13] DEADMAN: LB held
+[race_diag_node-1] [11:21:20] DEADMAN: LB released
+[race_diag_node-1] [11:21:21] DEADMAN: LB held
+[race_diag_node-1] [11:21:24] DEADMAN: LB released
+[race_diag_node-1] [11:21:24] DEADMAN: LB held
+[race_diag_node-1] [11:21:25] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.38m/s | drive=ok cmd=0.40m/s | LB=held
+[race_diag_node-1] [11:21:30] DEADMAN: LB released
+[race_diag_node-1] [11:21:31] DEADMAN: LB held
+[race_diag_node-1] [11:21:32] DEADMAN: LB released
+[race_diag_node-1] [11:21:34] DEADMAN: LB held
+[race_diag_node-1] [11:21:34] DEADMAN: LB released
+[race_diag_node-1] [11:21:40] DEADMAN: LB held
+[INFO] [1794856902.003166298] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [11:21:43] DEADMAN: LB released
+[race_diag_node-1] [11:21:45] DEADMAN: LB held
+[race_diag_node-1] [11:21:46] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +2.27m/s | drive=ok cmd=1.77m/s | LB=held
+[race_diag_node-1] [11:21:50] DEADMAN: LB released
+[race_diag_node-1] [11:21:52] DEADMAN: LB held
+[race_diag_node-1] [11:21:52] DEADMAN: LB released
+[race_diag_node-1] [11:21:52] DEADMAN: LB held
+[race_diag_node-1] [11:21:54] DEADMAN: LB released
+[race_diag_node-1] [11:21:55] DEADMAN: LB held
+[race_diag_node-1] [11:21:57] DEADMAN: LB released
+[race_diag_node-1] [11:21:58] DEADMAN: LB held
+[race_diag_node-1] [11:22:04] DEADMAN: LB released
+[race_diag_node-1] [11:22:04] DEADMAN: LB held
+[race_diag_node-1] [11:22:05] DEADMAN: LB released
+[race_diag_node-1] [11:22:06] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released
+[INFO] [1794856972.940149664] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [11:23:40] DEADMAN: LB held
+[race_diag_node-1] [11:23:40] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +1.52m/s | drive=ok cmd=2.00m/s | LB=held
+[race_diag_node-1] [11:23:42] DEADMAN: LB released
+[race_diag_node-1] [11:23:46] DEADMAN: LB held
+[race_diag_node-1] [11:23:47] DEADMAN: LB released
+[race_diag_node-1] [11:23:51] DEADMAN: LB held
+[race_diag_node-1] [11:23:51] DEADMAN: LB released
+[race_diag_node-1] [11:23:51] DEADMAN: LB held
+[race_diag_node-1] [11:23:58] DEADMAN: LB released
+[race_diag_node-1] [11:23:59] DEADMAN: LB held
+[race_diag_node-1] [11:24:00] DEADMAN: LB released
+[race_diag_node-1] [11:24:00] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released
+[race_diag_node-1] [11:24:02] DEADMAN: LB held
+[race_diag_node-1] [11:24:02] DEADMAN: LB released
+[race_diag_node-1] [11:24:02] DEADMAN: LB held
+[race_diag_node-1] [11:24:03] DEADMAN: LB released
+[race_diag_node-1] [11:24:03] DEADMAN: LB held
+[race_diag_node-1] [11:24:03] DEADMAN: LB released
+[race_diag_node-1] [11:24:03] DEADMAN: LB held
+[INFO] [1794857043.801602061] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [11:24:03] DEADMAN: LB released
+[race_diag_node-1] [11:24:04] DEADMAN: LB held
+[race_diag_node-1] [11:24:04] DEADMAN: LB released
+[race_diag_node-1] [11:24:25] DEADMAN: LB held
+[race_diag_node-1] [11:24:25] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.07m/s | drive=ok cmd=1.27m/s | LB=held
+[race_diag_node-1] [11:24:35] DEADMAN: LB released
+[race_diag_node-1] [11:24:35] DEADMAN: LB held
+[race_diag_node-1] [11:24:36] DEADMAN: LB released
+[race_diag_node-1] [11:24:36] DEADMAN: LB held
+[race_diag_node-1] [11:24:37] DEADMAN: LB released
+[race_diag_node-1] [11:24:37] DEADMAN: LB held
+[race_diag_node-1] [11:24:37] DEADMAN: LB released
+[race_diag_node-1] [11:24:38] DEADMAN: LB held
+[race_diag_node-1] [11:24:38] DEADMAN: LB released
+[race_diag_node-1] [11:24:38] DEADMAN: LB held
+[race_diag_node-1] [11:24:41] DEADMAN: LB released
+[race_diag_node-1] [11:24:46] STATUS: scan=ok | map=NEVER | map->base_link=MISSING | pose=NEVER | odom=ok +0.00m/s | drive=ok cmd=0.00m/s | LB=released
+[INFO] [1794857114.604004695] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[race_diag_node-1] [11:25:53] DEADMAN: LB held
+[race_diag_node-1] [11:25:53] DEADMAN: LB released
+[race_diag_node-1] [11:25:53] DEADMAN: LB held
+[race_diag_node-1] [11:25:53] DEADMAN: LB released
+[race_diag_node-1] [11:25:53] DEADMAN: LB held
+[race_diag_node-1] [11:25:54] DEADMAN: LB released
+[INFO] [1794857185.423124935] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1794857256.295721327] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+                                                                                                                   
