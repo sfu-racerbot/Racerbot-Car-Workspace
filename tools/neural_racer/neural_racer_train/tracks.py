@@ -59,6 +59,10 @@ class RasterTrack:
     resolution: float
     lap_length: float
     digest: str
+    # m the LiDAR sees each wall inside its blocked cells (the SDF level it
+    # stops at): a SLAM map's measured lidar_wall_offset_m (catalog.yaml), 0 for
+    # a drawn track. Contact is still judged at the SDF's zero.
+    lidar_wall_offset: float = 0.0
 
 
 # --- geometry helpers ---------------------------------------------------------
@@ -395,7 +399,32 @@ def from_gym_map(map_dir, name: str, resolution: float = RESOLUTION) -> RasterTr
     sdf = np.where(free, outside, -inside).astype(np.float32)
     digest = hashlib.sha256(occ.tobytes() + np.array([res, *origin], np.float64).tobytes()
                             + np.array(occ.shape, np.int64).tobytes()).hexdigest()[:16]
-    return RasterTrack(spec, occ, sdf, origin, res, lap_length(centre), digest)
+    offset = map_wall_offset(map_dir, name)
+    return RasterTrack(spec, occ, sdf, origin, res, lap_length(centre), digest, offset)
+
+
+def map_wall_offset(map_dir, name: str) -> float:
+    """A club map's measured LiDAR wall offset (m): ``lidar_wall_offset_m`` in its
+    catalog entry, or 0 without one.
+
+    Real walls sit that far inside a SLAM map's occupied cells, measured from the
+    map's own runs by tools/f1tenth_sim/lidar_wall_offset.py; the main simulator
+    reads the same entry (sim_fidelity/exact_lidar.py).
+    """
+    from pathlib import Path
+    import yaml
+    catalog = Path(map_dir) / 'catalog.yaml'
+    if not catalog.exists():
+        return 0.0
+    entry = (yaml.safe_load(catalog.read_text()) or {}).get(name) or {}
+    if 'lidar_wall_offset_m' not in entry:
+        return 0.0
+    offset = entry['lidar_wall_offset_m']
+    res = float(yaml.safe_load((Path(map_dir) / f'{name}_map.yaml').read_text())['resolution'])
+    if isinstance(offset, bool) or not isinstance(offset, (int, float)) or not 0.0 <= offset <= res:
+        raise ValueError(f'{catalog} {name}: lidar_wall_offset_m {offset!r} is not a number '
+                         f'from 0 to one cell ({res} m)')
+    return float(offset)
 
 
 def start_grid(spec: TrackSpec, n_cars: int, rng, stagger: float = 1.0):

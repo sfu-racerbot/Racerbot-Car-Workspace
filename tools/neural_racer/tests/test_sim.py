@@ -186,6 +186,116 @@ def test_scan_matches_brute_force(ring):
     assert abs(float(np.mean(signed))) <= 0.01, f'bias {np.mean(signed):+.4f} m'
 
 
+def _ring_pool(offset):
+    spec = _ring_spec()
+    r = tracks.rasterize(spec)
+    r.lidar_wall_offset = offset
+    pool = TrackPool(1, canvas=r.sdf.shape, max_points=len(spec.centre) + 1, dtype=torch.float32)
+    pool.insert(r, 0)
+    return spec, r, pool
+
+
+ROOM = 2.0     # m: the room's inner wall faces are at x, y = +-2, on cell edges
+
+
+def _room_pool(offset, divider=False):
+    """A square room on 5 cm cells, with the SDF convention of tracks.from_gym_map.
+
+    divider: a wall one cell thick at x = 1 to 1.05 m, across the room.
+    """
+    from scipy import ndimage
+    res = tracks.RESOLUTION
+    cells = int(round(2 * ROOM / res)) + 4                  # two wall cells each side
+    free = np.zeros((cells, cells), dtype=bool)
+    free[2:-2, 2:-2] = True
+    if divider:
+        free[2:-2, int(round((1.0 + ROOM) / res)) + 2] = False
+    sdf = np.where(free, ndimage.distance_transform_edt(free) * res - res / 2,
+                   -(ndimage.distance_transform_edt(~free) * res - res / 2)).astype(np.float32)
+    origin = (-ROOM - 2 * res, -ROOM - 2 * res)
+    spec = _ring_spec(radius=1.0, half_width=0.5)
+    r = tracks.RasterTrack(spec, ~free, sdf, origin, res, 1.0, 'room', offset)
+    pool = TrackPool(1, canvas=sdf.shape, max_points=len(spec.centre) + 1, dtype=torch.float32)
+    pool.insert(r, 0)
+    return pool
+
+
+@pytest.mark.parametrize('d', [0.0, 0.03])     # m: none, and inside the 1.0 to 2.9 cm measured
+def test_a_wall_offset_moves_every_wall_that_far_along_its_normal(d):
+    """RasterTrack.lidar_wall_offset: the LiDAR stops ``d`` inside each wall, and at
+    every incidence, not eps / cos short of it (the cast stopped up to 2.5 cm short
+    at 75 deg before it stepped on into the wall, 2026-11-29).
+
+    Oracle: closed form. The room's faces are at +-2 m, so a beam from (x, y) at
+    angle a ends at the nearest of (+-(2 + d) - x) / cos a and (+-(2 + d) - y) / sin a.
+    Beams that end within 10 cm of a corner are left out, where the SDF rounds it.
+    """
+    pool = _room_pool(d)
+    angles = lidar.beam_angles(361)
+    T = lambda v: torch.tensor([[v]], dtype=torch.float32)   # noqa: E731
+    errors = []
+    for x, y, yaw in ((0.0, 0.0, 0.0), (0.37, -1.12, 0.6), (1.6, 0.4, -2.9), (-1.2, 1.5, 1.7)):
+        got = lidar.cast(pool, torch.tensor([0]), T(x), T(y), T(yaw), angles,
+                         cast_limit=12.0)[0, 0].numpy()
+        for a, g in zip(angles.numpy(), got):
+            c, s = math.cos(yaw + a), math.sin(yaw + a)
+            w = ROOM + d
+            t = min((math.copysign(w, c) - x) / c if abs(c) > 1e-9 else math.inf,
+                    (math.copysign(w, s) - y) / s if abs(s) > 1e-9 else math.inf)
+            hx, hy = x + t * c, y + t * s
+            if min(abs(abs(hx) - w), abs(abs(hy) - w)) < 1e-6 and max(abs(hx), abs(hy)) > w - 0.1 \
+                    and min(abs(hx), abs(hy)) > w - 0.1:
+                continue                         # a corner
+            errors.append(g - t)
+    errors = np.array(errors)
+    assert len(errors) > 1300                    # non-vacuous: nearly all 1444 beams
+    assert np.abs(errors).max() <= 0.002         # 2 mm: the cast's bisection
+
+
+@pytest.mark.parametrize('d', [0.0292, 0.05])   # m: over half a cell, so the wall cannot hold it
+def test_a_wall_offset_never_takes_a_beam_through_a_wall_one_cell_thick(d):
+    """A divider one cell thick (x 1 to 1.05 m), free on both sides: no beam gets through.
+
+    Invariant: every beam that meets the divider ends inside it (between its faces,
+    along the beam), and a beam square to it ends near its middle (x = 1.025 m),
+    as the main simulator's caster stops it (exact_lidar._cast_cells).
+    """
+    pool = _room_pool(d, divider=True)
+    angles = lidar.beam_angles(361)
+    T = lambda v: torch.tensor([[v]], dtype=torch.float32)   # noqa: E731
+    met = 0
+    for x, y, yaw in ((0.0, 0.0, 0.0), (0.3, -1.0, 0.5), (0.5, 1.2, -0.4)):
+        got = lidar.cast(pool, torch.tensor([0]), T(x), T(y), T(yaw), angles,
+                         cast_limit=12.0)[0, 0].numpy()
+        c = np.cos(yaw + angles.numpy())
+        s = np.sin(yaw + angles.numpy())
+        with np.errstate(divide='ignore'):
+            near, far = (1.0 - x) / c, (1.05 - x) / c
+        meets = (c > 0.2) & (np.abs(y + near * s) < ROOM - 0.1)
+        met += int(meets.sum())
+        assert np.all(got[meets] <= far[meets] + 0.002)     # 2 mm: the cast's bisection
+        assert np.all(got[meets] >= near[meets] - 0.002)
+        square = meets & (c > 0.999)
+        # The SDF is sampled every floor step (7 mm at 1 m), and turns up a sample or two late.
+        assert np.all(np.abs(got[square] * c[square] + x - 1.025) <= 0.015)
+    assert met > 100                                         # non-vacuous
+
+
+def test_a_wall_offset_leaves_contact_on_the_cells():
+    """Only the LiDAR moves: a chassis edge just inside the SDF's zero still touches."""
+    spec, _, pool = _ring_pool(0.05)
+    T = lambda v: torch.tensor([[v]], dtype=torch.float32)   # noqa: E731
+    c = spec.centre[0]                           # (12, 0): the outer wall's SDF zero is near x = 16
+    zero = next(x for x in np.arange(15.5, 16.5, 0.001)
+                if float(pool.sample(torch.tensor([0]), T(x), T(c[1]))) < 0.0)
+    # At yaw pi/2 the half-width hy lies along x: the outline reaches cx + 0.15 at y = 0.
+    inside = contact.wall_contact(pool, torch.tensor([0]), T(zero - 0.15 + 0.005), T(c[1]),
+                                  T(math.pi / 2), T(0.27), T(0.15))
+    clear = contact.wall_contact(pool, torch.tensor([0]), T(zero - 0.15 - 0.005), T(c[1]),
+                                 T(math.pi / 2), T(0.27), T(0.15))
+    assert bool(inside) and not bool(clear)
+
+
 def test_ray_box_closed_form():
     """Ray from the origin along +x at an axis-aligned box centred at (3, 0),
     half sizes (0.25, 0.15): hits at 2.75. Rotated 90 deg: half-length 0.15 -> 2.85."""
