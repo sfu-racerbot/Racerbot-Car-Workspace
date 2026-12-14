@@ -1,0 +1,9 @@
+sound_player_node:
+  ros__parameters:
+    volume: 0.8
+    queue_size: 10
+
+    bluetooth_script: "../scripts/connect_bluetooth.py"
+    sound_map:
+      - "startup=startup.wav"
+      - "shutdown=shutdown.wav"
