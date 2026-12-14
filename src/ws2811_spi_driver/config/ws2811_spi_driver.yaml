@@ -1,0 +1,6 @@
+ws2811_spi_driver_node:
+  ros__parameters:
+    led_count: 30
+    brightness: 1.0
+    color_order: "GRB"
+    reset_us: 80
