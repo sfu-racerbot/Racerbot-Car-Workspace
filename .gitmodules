@@ -30,3 +30,6 @@
 	path = src/racerbot_wiimote
 	url = https://github.com/sfu-racerbot/ros2_wiimote_driver.git
 	branch = main
+[submodule "src/racerbot-vision"]
+	path = src/racerbot-vision
+	url = https://github.com/sfu-racerbot/racerbot-vision
