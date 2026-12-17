@@ -92,7 +92,9 @@ def main():
     print('\n[driver] no Wiimote connected')
     log = open(tmp / 'driver.log', 'w')
     driver = subprocess.Popen(
-        ['ros2', 'launch', 'racerbot_wiimote_driver', 'wiimote_driver_launch.py'],
+        # connect:=false: a test never touches the computer's real Bluetooth.
+        ['ros2', 'launch', 'racerbot_wiimote_driver', 'wiimote_driver_launch.py',
+         'connect:=false'],
         stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     time.sleep(6)
     alive = driver.poll() is None
@@ -104,7 +106,7 @@ def main():
     text = (tmp / 'driver.log').read_text()
     check('driver keeps running without a Wiimote', alive, text[-300:] if not alive else '')
     check('driver tells the operator how to connect one',
-          'No Wiimote connected. Press 1+2' in text)
+          'No Wiimote connected yet. Press any button' in text)
     check('driver publishes "nothing held" on /wiimote/joy', len(frames) > 50 and all(
         not any(f.buttons) and not any(f.axes) for f in frames), f'{len(frames)} messages')
     check('driver publishes nothing on /joy (cannot act as the F710 deadman)', plain == 0)

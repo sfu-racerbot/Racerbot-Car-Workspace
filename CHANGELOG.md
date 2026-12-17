@@ -11,7 +11,17 @@ changes and new/removed parameters called out explicitly. Upstream
 submodule bumps don't go here (see `docs/git-setup.md`) — this file is
 for changes the team made.
 
-## 2026-12-02 (latest): recorder processes no longer outlive their run; dataset inventory moved
+## 2026-12-17 (latest): the Wiimote connects from its launch command; the driver is a submodule
+
+`ros2 launch racerbot_wiimote_driver wiimote_teleop_launch.py` (or `wiimote_driver_launch.py`) now gets the Wiimote connected by itself and prints what to press: the red SYNC button for a first pairing, any button to wake a paired one. Before, you ran `wiimote_connect` by hand first. Tested with the driver's pytest suite against fake `bluetoothctl` (17 passed; every new test was checked to fail with the code broken). Not yet run on the car.
+
+### racerbot_wiimote
+
+- **Now a git submodule** of `sfu-racerbot/ros2_wiimote_driver` (`main`), at the same path, instead of plain files. That repo's `main` held the original driver, which never built on Jazzy; it now carries this workspace's fixed copy plus the change below. Run `git submodule update --init src/racerbot_wiimote` once after pulling.
+- **New launch argument `connect`** (default `true`) on both launch files. It runs `wiimote_connect --wait`, which reconnects a paired Wiimote, pairs the first one in SYNC mode only when none is paired yet (never a stranger's once one is known), repeats the instructions every 30 s, reports disconnects, and stops with the `[FAIL]` lines when Bluetooth itself is not ready. `connect:=false` turns it off; `tools/wiimote_e2e` uses that.
+- The driver node's waiting and lost messages now say what to press.
+
+## 2026-12-02: recorder processes no longer outlive their run; dataset inventory moved
 
 A recording whose watcher died could leave processes running for good. On car 1's 2026-11-16 session the recorder was killed and left an unclosed bag. `test_auto_record_node`'s killed-watcher test failed about half the time on the Jetson; after the fixes below it passed 30 times out of 30, and the full `race_diagnostics` suite passed (541 tests). No driving code, parameter or calibration changed.
 
