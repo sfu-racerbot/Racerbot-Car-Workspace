@@ -2,14 +2,15 @@
 
 > **Who this is for:** anyone who wants to drive the car by hand with a Nintendo Wiimote (optionally in a Wii Wheel) instead of the F710 gamepad.
 > **Read first:** [operations.md](operations.md#manual-driving-teleop) — you need to be able to bring the car up and drive it with the F710 first.
-> **You'll be able to:** connect a Wiimote over Bluetooth once, have it reconnect by itself, and drive the car with it.
+> **You'll be able to:** start the Wiimote with one command that tells you what to press, have it reconnect by itself, and drive the car with it.
 > **Time:** about 20 minutes the first time, then seconds.
 
 ## Highlights
 
 - Hold **2** (the deadman, see [glossary.md](glossary.md#deadman)), hold **A** to drive forward at 1.0 m/s or **B** to reverse, and tilt to steer. Let go of **2** and the car is told to stop.
-- Pair it once with the red **SYNC** button. After that, pressing any button on the Wiimote reconnects it; nothing to type.
-- `ros2 run racerbot_wiimote_driver wiimote_connect` checks every layer that has to work (Bluetooth service, adapter, kernel driver, xwiimote, permissions) and says exactly what to fix.
+- **One command:** `ros2 launch racerbot_wiimote_driver wiimote_teleop_launch.py` checks Bluetooth, tells you on screen what to press on the Wiimote, pairs or reconnects it, and keeps it connected. `wiimote_driver_launch.py` (the driver alone) does the same.
+- Pair it once with the red **SYNC** button (the launch tells you when). After that, pressing any button on the Wiimote reconnects it; nothing to type.
+- If something on the car is missing (Bluetooth off, kernel driver, xwiimote), the launch prints a `[FAIL]` line that says exactly what to fix.
 - The driver waits for the Wiimote instead of crashing, and reconnects by itself.
 - If the Wiimote disconnects, goes out of range, or sends nothing for 0.5 s, the driver reports "nothing held", so the car is told to stop.
 - It publishes on `/wiimote/joy`, never `/joy`, so a Wiimote **cannot** stand in for the F710's LB in `gap_follow` or `pure_pursuit`.
@@ -29,12 +30,18 @@ car. It is a manual-driving controller only; autonomy still needs the F710.
 
 ## One-time setup on the car
 
-**Terminal 1** — install the Wiimote libraries, then build.
+The driver's code is the git submodule `src/racerbot_wiimote`
+([sfu-racerbot/ros2_wiimote_driver](https://github.com/sfu-racerbot/ros2_wiimote_driver)),
+so fetch it first; an older clone of the workspace has the folder empty
+until you do.
+
+**Terminal 1** — fetch the driver, install the Wiimote libraries, then build.
 
 ```bash
+cd ~/racerbot-ws
+git submodule update --init src/racerbot_wiimote
 sudo apt update
 sudo apt install -y bluez xwiimote libxwiimote-dev pkg-config
-cd ~/racerbot-ws
 source /opt/ros/jazzy/setup.bash
 colcon build --symlink-install --packages-select racerbot_wiimote_msgs racerbot_wiimote_driver
 source install/setup.bash
@@ -43,6 +50,10 @@ source install/setup.bash
 **Working when:** `colcon` ends with `2 packages finished` and no `Failed`.
 
 **If it doesn't:**
+
+- `Package 'racerbot_wiimote_driver' not found` or `src/racerbot_wiimote`
+  is empty: the `git submodule update` line did not run or did not finish;
+  run it again.
 
 - `Package 'libxwiimote' not found`: the `apt install` line did not finish;
   run it again.
@@ -76,51 +87,69 @@ sudo udevadm control --reload-rules
 **Working when:** after the Wiimote next connects, `ls -l /sys/class/leds/*:blue:p0/brightness`
 shows `-rw-rw-rw-`.
 
-## Connect the Wiimote (first time)
+## Connect the Wiimote: it happens when you launch
 
-**Terminal 1**:
+You do not pair the Wiimote by hand. The launch command in [Drive](#drive)
+(and `wiimote_driver_launch.py`, the driver alone) first checks the
+computer, then tells you what to press:
+
+```text
+[wiimote_connect-1] Bluetooth is ready for a Wiimote.
+[wiimote_connect-1] >>> No Wiimote is paired with this computer yet. To pair one:
+[wiimote_connect-1]     open the Wiimote's battery cover and press the small red SYNC button once.
+[wiimote_connect-1]     The four blue LEDs flash while it pairs.
+[wiimote_connect-1]     Found Wiimote 00:1F:32:AA:BB:CC. Pairing...
+[wiimote_connect-1] >>> Wiimote 00:1F:32:AA:BB:CC connected. Its first blue LED goes solid once the driver has it.
+```
+
+- **First time:** press the red **SYNC** button when it says so. It pairs,
+  trusts and connects the Wiimote.
+- **Every time after that:** it says `Press any button on the Wiimote`;
+  press one. The car cannot wake a sleeping Wiimote, so the press is always
+  needed.
+- **If the Wiimote sleeps or goes out of range** while you drive, it prints
+  `Wiimote disconnected` and what to press again. The car is told to stop
+  meanwhile (see [Safety](#safety)).
+- **If something on the car is missing**, it prints the check with a
+  `[FAIL]` line and its fix instead, for example
+  `[FAIL] Bluetooth service not running. Fix: sudo systemctl enable --now bluetooth`.
+  Fix it and launch again.
+
+`connect:=false` on either launch leaves Bluetooth alone.
+
+Use SYNC, not 1+2. A Wiimote paired with 1+2 works, but it forgets the car
+when it turns off, and then you press 1 and 2 together each time instead of
+any button.
+
+**If it doesn't connect:**
+
+- It keeps saying `Press any button` while you press: the Wiimote was
+  paired with 1+2. Press 1 and 2 together, or pair it again with SYNC
+  (`bluetoothctl remove <address>`, then launch again).
+- The LEDs keep flashing after `connected`: the kernel driver is missing;
+  the check should have said `hid-wiimote kernel driver missing`. See
+  [Build the kernel driver](#build-the-kernel-driver).
+- `No Wiimote is paired` keeps repeating after you press SYNC: press SYNC
+  again while it searches; the LEDs must be flashing.
+
+### A second Wiimote, and the status check
+
+Once the car knows one Wiimote, the launch never pairs a new one by itself,
+so another team's Wiimote in pairing mode nearby is never taken. To add
+another Wiimote, run this once, in its own terminal, and press its SYNC
+button when asked:
 
 ```bash
-source ~/racerbot-ws/install/setup.bash
 ros2 run racerbot_wiimote_driver wiimote_connect
 ```
 
-It checks the computer first and prints `[ ok ]` or `[FAIL]` for each layer:
+`wiimote_connect --check` prints the status of every layer and every known
+Wiimote without changing anything.
 
-```text
-  [ ok ] Bluetooth service running
-  [ ok ] Bluetooth adapter powered on
-  [ ok ] hid-wiimote kernel driver loaded
-  [ ok ] xwiimote installed
-  [ ok ] user racerbot is in the input group
-```
+### Optional: reconnect without the launch running
 
-Fix every `[FAIL]` line first; each one says how. Then follow its prompt:
-open the battery cover and press the small red **SYNC** button once. The four
-blue LEDs flash while it searches.
-
-**Working when:** it prints `Wiimote <address> connected`. The LEDs keep
-flashing until the driver starts; that is normal.
-
-**If it doesn't:**
-
-- `No Wiimote found`: the LEDs had stopped flashing before the search
-  ended. Press SYNC again and rerun.
-- `hid-wiimote kernel driver missing`: the Jetson kernel leaves this driver
-  out. Build it once; see [Build the kernel driver](#build-the-kernel-driver).
-
-Use SYNC, not 1+2. A Wiimote paired with 1+2 works, but it forgets the car
-when it turns off and has to be paired again every time.
-
-## Every time after that: auto-connect
-
-A SYNC-paired, trusted Wiimote reconnects by itself: **press any button** on
-it. The car cannot wake a sleeping Wiimote, so the press is always needed.
-
-To also keep reconnecting a Wiimote that was woken with 1+2, install the
-background service once.
-
-**Terminal 1**:
+To keep Wiimotes connected even when no Wiimote launch is running (for
+example a Wiimote woken with 1+2), install the background service once:
 
 ```bash
 ros2 run racerbot_wiimote_driver wiimote_connect --install-service
@@ -129,9 +158,6 @@ ros2 run racerbot_wiimote_driver wiimote_connect --install-service
 **Working when:** `systemctl status wiimote-autoconnect` shows
 `active (running)`. It only ever connects Wiimotes this car has trusted,
 never another team's.
-
-`wiimote_connect --check` prints the status of every layer and every known
-Wiimote without changing anything.
 
 ## Drive
 
@@ -163,9 +189,9 @@ source ~/racerbot-ws/install/setup.bash
 ros2 launch racerbot_wiimote_driver wiimote_teleop_launch.py
 ```
 
-**Working when:** terminal 2 prints `Wiimote connected` and the Wiimote's
-first LED goes solid. If it prints `No Wiimote connected`, press a button on
-the Wiimote; the driver picks it up within a second.
+**Working when:** terminal 2 prints `>>> Wiimote <address> connected` and the
+Wiimote's first LED goes solid. Until then it says what to press on the
+Wiimote; see [Connect the Wiimote](#connect-the-wiimote-it-happens-when-you-launch).
 
 | Wiimote (held sideways, buttons up) | Car |
 |---|---|
@@ -179,7 +205,9 @@ Check the steering direction **with the wheels off the ground first**: hold
 2 and tilt left. If the wheels turn right, set
 `invert_accelerometer_y: true` in
 `src/racerbot_wiimote/racerbot_wiimote_driver/config/wiimote_driver.yaml`
-and restart terminal 2.
+and restart terminal 2. That file is in the driver's submodule: commit the
+change in [sfu-racerbot/ros2_wiimote_driver](https://github.com/sfu-racerbot/ros2_wiimote_driver),
+then the new pointer here ([git-setup.md](git-setup.md)).
 
 ## Tuning the tilt
 
@@ -214,7 +242,7 @@ the radio link has stalled. Linux can take seconds to notice that itself.
 
 ## Build the kernel driver
 
-> **Skip this unless** `wiimote_connect --check` says `hid-wiimote kernel driver missing`.
+> **Skip this unless** the launch, or `wiimote_connect --check`, says `hid-wiimote kernel driver missing`.
 
 NVIDIA's Jetson kernel does not include `hid-wiimote`. The Wiimote then
 connects over Bluetooth but its LEDs never stop flashing and the driver never
