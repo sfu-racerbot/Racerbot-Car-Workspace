@@ -18,6 +18,7 @@ class TrackPool:
         self.device = device
         self.sdf = torch.full((slots, self.H, self.W), -1.0, dtype=dtype, device=device)
         self.origin = torch.zeros((slots, 2), device=device)
+        self.wall_offset = torch.zeros(slots, device=device)   # RasterTrack.lidar_wall_offset
         self.centre = torch.zeros((slots, max_points, 5), device=device)   # x, y, s, w_left, w_right
         self.n_points = torch.ones(slots, dtype=torch.long, device=device)
         self.length = torch.ones(slots, device=device)
@@ -34,6 +35,7 @@ class TrackPool:
         self.sdf[slot].fill_(-1.0)
         self.sdf[slot, :h, :w] = torch.as_tensor(raster.sdf, device=self.device).to(self.sdf.dtype)
         self.origin[slot] = torch.tensor(raster.origin, device=self.device)
+        self.wall_offset[slot] = float(raster.lidar_wall_offset)
         c = torch.as_tensor(raster.spec.centre, dtype=torch.float32, device=self.device)
         seg = torch.linalg.norm(torch.roll(c, -1, 0) - c, dim=1)
         s = torch.cat([torch.zeros(1, device=self.device), torch.cumsum(seg, 0)[:-1]])

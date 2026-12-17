@@ -55,6 +55,13 @@ class FidelityProfile:
         speed_loop_model: drive speed with this car's measured, asymmetric
             speed loop (CarCalibration.speed_loop_*) instead of gym's
             ``pid_accl``, which brakes four times harder than it accelerates.
+        exact_lidar: cast beams to the walls exactly, at their exact angles,
+            and test every beam against other cars (exact_lidar.py). Walls are
+            the cell edges moved by the map's measured ``lidar_wall_offset_m``
+            (maps/catalog.yaml)
+            (0 on a map without one). Gym's own caster reads walls half a cell
+            past the edge whatever the map, and can miss a car whose outline
+            crosses the ends of the field of view.
         contact_stop: a move that would put a real chassis into a wall or
             another car is undone and the car stopped there, so it cannot
             drive through (``_stop_contacts``). Needs ``body_collisions``.
@@ -73,6 +80,7 @@ class FidelityProfile:
     sensor_error: bool
     body_collisions: bool
     speed_loop_model: bool = False
+    exact_lidar: bool = False
     contact_stop: bool = False
 
 
@@ -101,6 +109,7 @@ PROFILES: dict[str, FidelityProfile] = {
         sensor_error=False,
         body_collisions=True,
         speed_loop_model=True,
+        exact_lidar=True,
     ),
     # This car, as closely as the harness can represent it.
     "car": FidelityProfile(
@@ -113,6 +122,7 @@ PROFILES: dict[str, FidelityProfile] = {
         sensor_error=True,
         body_collisions=True,
         speed_loop_model=True,
+        exact_lidar=True,
     ),
 }
 
@@ -367,6 +377,9 @@ class FidelityPlant:
         self._distance_transform = distance_transform
         self._contact_dt = self._load_contact_walls()
 
+        if profile.exact_lidar:
+            from . import exact_lidar
+            exact_lidar.install(env)
         # Contacts found, and undone, inside the last gym step (_stop_contacts): every car
         # for the observation, and the wall ones for wall_contacts().
         self._stopped: set[int] = set()
