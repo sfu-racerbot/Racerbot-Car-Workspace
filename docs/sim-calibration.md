@@ -342,7 +342,7 @@ Yaw inertia was never measured. It is scaled with the measured mass. The padded 
 
 The fit got about 3% worse on these drives. The measurements were adopted anyway, because they are what the car is. The numbers fitted against the old geometry (tyre stiffness, friction 0.55, the grip curves) were tuned to make up for the old geometry, and they should be re-fitted on the real geometry rather than kept for being slightly closer. Mass alone changes nothing, because Gym's single-track model scales tyre force with mass.
 
-The remaining gap is the same as before. In hard corners (|a_y| ≥ 3 m/s²) the simulator turns about **0.21 rad/s less** than measured on the evaluation drives. That points to grip at the limit, which the next fit has to address on top of these values.
+The remaining gap is the same as before. In hard corners (|a_y| ≥ 3 m/s²) the simulator turns about **0.21 rad/s less** than measured on the evaluation drives. That points to grip at the limit, which the next fit has to address on top of these values. December 2026: that gap is on drives by other teams' code, where the car slid; on the club's own drives it is under 0.04 rad/s. See [Turning at speed](#turning-at-speed-december-2026).
 
 ### Limits before trusting these numbers
 
@@ -351,6 +351,55 @@ The remaining gap is the same as before. In hard corners (|a_y| ≥ 3 m/s²) the
 - Localization poses refer to the rear axle; the CG conversion used `l_r=.18 m` until 2026-11-23. Car 2 now uses its measured 42/58 balance, so `l_r` is about .137 m on the real 0.325 m axles (see above).
 - No steering-rack sensor was recorded. Initial steering uses command, not observed wheel angle.
 - Derivatives amplify localization noise. Sparse steady windows cannot identify axle forces reliably. No result here has been validated by driving a physical car.
+
+## Turning at speed (December 2026)
+
+**The short version:** on the club's own drives the simulator already turns like car 2 in hard corners. The 0.21 rad/s gap reported above comes from drives by other teams' code, where the real car slid. The simulator cannot slide, and no single number fixes that. Nothing in the defaults changed.
+
+**What was checked, 2026-12-19.** `slam_rollout.py` on the ten November 11 rb2 drives above, 4-second windows, current `main` defaults. "Hard corners" are samples with |a_y| ≥ 3 m/s². Negative yaw bias means the simulator turns less than the car.
+
+| Drives | Who drove | Hard-corner samples | Yaw bias, rad/s | Body slip bias |
+|---|---|---:|---:|---:|
+| Development (135934, 142254, 152132) | `gap_follow_node`, `pure_pursuit_node` | 4,309 | **+0.016** | −1.0° |
+| Evaluation 142036 | `gap_follow_node` | 1,045 | **−0.037** | −1.6° |
+| Evaluation, the other six | `ftg_node`, `disparity_extender_node` (other teams) | 9,325 | **−0.235** | −3.6° |
+| All evaluation | | 10,370 | −0.219 (the figure above) | |
+
+Who drove each run is in its `auto_record.yaml`. The other teams' nodes change the steering command 7 to 11 rad/s (95th percentile) against 1 to 2 rad/s for ours, and drive faster through corners (90th percentile speed 4.3 to 4.9 m/s against 3.8 to 4.2). The real car then slides: it turns more and slips sideways more than the simulator, which at the limit can only understeer along its grip envelope ([What it cannot reproduce](#what-it-cannot-reproduce)). Their `/drive` and the mux's `/ackermann_cmd` are identical, and the VESC gains are the same as ours, so the commands are not the cause.
+
+**What was tried.** Each candidate was written down before it was scored, and scored on the development drives first. Acceptance is this page's rule: yaw, slip and position means improve at 2 and 4 s.
+
+| Candidate | Source | Development, 4 s: yaw RMS / position | Verdict |
+|---|---|---|---|
+| Default | | .2219 rad/s / .640 m | |
+| No braking-cornering coupling (`longitudinal_grip_coupling` 0) | the October and November 6 floors measured none | .2331 / .867, turns too much (+0.085) | rejected |
+| Centre of gravity 0.058 m and yaw inertia 0.0565 kg m² | estimates from the Traxxas parts and the added electronics, below | .2249 / .575, slip better, yaw worse at 2 and 4 s | rejected |
+| Both of the above | | .2296 / .778 | rejected |
+| Steering slew 4.7 rad/s (`steering_rate_max`) | Traxxas 2075 servo speed, below | unchanged; evaluation slightly worse (.3376 against .3334 rad/s) | rejected |
+
+The steering slew candidate was formed after looking at the evaluation drives' commands, so those drives were not untouched for it.
+
+**Where `steering_rate_max` comes from.** The simulator takes 3.2 rad/s from `vesc.yaml`'s `throttle_interpolator`, but no launch file starts that node on the car, and it is absent from every recorded run's parameters. On the car the steering servo itself is the only rate limit. 3.2 stays because 4.7 changed nothing on our own drives.
+
+**What would fix it.** A tyre model that can slide (`sim_fidelity.tyres.TyreModel`), fitted on drives that reach and pass the limit. Ordinary laps rarely do, which is why the November tyre fits were rejected. The [staged autotester](autotester.md) drives steady circles up to 6 m/s² asked in both directions, plus speed steps, hard stops and steering steps, for exactly that fit. Reserve some of its drives as untouched evaluation before fitting anything.
+
+### Published Traxxas figures for the chassis
+
+Ford Fiesta ST Rally VXL, model 74276-4, from [Traxxas's product page](https://traxxas.com/ford-fiesta-st-rally-vxl-74276-4), read 2026-12-19. Measured values always win; these are sanity ranges.
+
+| Published | Value | Car 2 measured |
+|---|---|---|
+| Wheelbase | 324 mm | 325 mm hub to hub (2026-11-23) |
+| Track, front and rear | 281 mm | 270 mm outer tyre to outer tyre |
+| Length / width / height | 535 / 281 / 206 mm | 495 mm bumper to bumper |
+| Weight (as sold) | 2.77 kg | 3.955 kg with the electronics |
+| Ground clearance | 21 mm | |
+| Motor / ESC | Velineon 3500 Kv brushless / VXL-3s | car runs a VESC |
+| Gearing | 19.69:1 internal ratio, 32-pitch spur | |
+| Steering servo | Traxxas 2075, 125 oz-in; 0.17 s/60° at 6 V ([servodatabase](https://servodatabase.com/servo/traxxas/2075x)) | |
+| Drivetrain | shaft-driven 4WD, sealed bevel differentials | |
+
+Traxxas publishes no centre of gravity height, yaw inertia or tyre stiffness. The estimates in the table of candidates are: centre of gravity, the stock 2.77 kg at about 45 mm, the 0.37 kg 3S battery at 35 mm and 0.82 kg of electronics at about 110 mm, giving 0.058 m (0.05 to 0.07 m); yaw inertia, wheels at the corners, the chassis and electronics as slabs, giving 0.0565 kg m² (the default, stock Gym scaled by mass, is 0.0498). The servo's 6.16 rad/s at the output, over a wheel-to-servo ratio of about 0.76 (0.957 rad of wheel travel over 0.8 servo units), gives about 4.7 rad/s at the wheels unloaded.
 
 ## What it cannot reproduce
 
