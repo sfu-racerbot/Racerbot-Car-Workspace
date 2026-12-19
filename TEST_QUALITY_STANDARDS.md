@@ -539,3 +539,23 @@ mutant from M1–M6. **Revert every mutation before committing.**
 4. Did the author say which runner executes the new tests — and did they source ROS and check the
    collected count (§A9)?
 5. For any new golden number: is the oracle stated, and does it name a real source?
+
+## 7. Background: the incidents and measurements behind CLAUDE.md's test rules
+
+Moved here from `CLAUDE.md` on 2026-12-19. `CLAUDE.md` keeps the rules; this section keeps the history and the dated numbers, which go out of date as the suites grow. Re-measure rather than quote them.
+
+**Why ROS tests get their own domain.** Until 2026-09-27, `gap_follow`'s node tests faked an LB press and published to the real `/drive`, which with the driver stack up reaches `ackermann_mux`. It happened that day, with the battery off (`CHANGELOG.md`, 2026-09-27). Every driving-node test now publishes on `/test_only/drive`, but the tests still put latched topics (`/racing_line`, `/drive_intent`) on whatever graph they join.
+
+**The one test on another domain.** `race_diagnostics`' `test_the_bag_holds_the_run_from_soon_after_the_algorithm_appears` measures the recorder's start under bringup's own `SUBNET` discovery, on a domain from 90 to 101 that it first finds empty, because `LOCALHOST` discovery adds a test-only wait of about 3 s (`docs/run-diagnostics.md`, measured 2026-11-02).
+
+**What an unsourced run hides.** Unsourced, the `rclpy`-importing test files in `gap_follow`, `pure_pursuit` and `usb_cam_stream` hid 177 of the 900 tests, including every deadman, watchdog and node-behavior test. Verified 2026-08-22: unsourced, `src/pure_pursuit/test/` collected 185 of 274 and aborted on 5 collection errors, `gap_follow` hid 70, and `usb_cam_stream` collected nothing at all.
+
+**Tool-suite size.** The tool-suites line ran 472 tests from 382 `def test` on car 1 on 2026-10-29, the rest parametrized.
+
+**The IMU calibration failures, resolved 2026-11-15.** `tools/imu_calibration/tests/test_online.py`'s `test_rezero_at_stops_beats_fixed_bias` and `test_lidar_heading_calibrates_gyro_without_stopping` were long-standing failures: they estimated the gyro bias at about half the injected value. The tests were wrong, not the estimator. They injected the drift on each sensor's own z axis, which is the car's yaw axis only for a level mount; both cars' BNO085s have z horizontal (`rpy_deg` in `src/racerbot_car/cars/<id>/imu/car.yaml`), so the failures were not specific to car 1. The fixture now injects the drift along the car's yaw axis, expressed in each sensor's frame. The assertions and the 0.1° bound are unchanged, and `test_drift_about_a_horizontal_car_axis_is_not_yaw_bias` checks the converse.
+
+**The vendored suites' known failures** were counted on both cars and the dev box on 2026-11-01. `joy_teleop`'s `test_parameter_failures.py::test_no_buttons_or_axes` comes from f1tenth's fork (`f1tenth/teleop_tools` `humble-devel`, vendored unchanged), which ships the same test failing.
+
+**Car hardware hidden from tests.** On 2026-11-01 the Jetson serial check refused about 100 tests on car 1 and 628 on car 2, then car 2's RealSense refused 309 launch tests through `layers.launch_car_id`'s USB check. That is why the workspace `conftest.py` hides the serial and USB devices from every test (`docs/car-profiles.md#tests-on-a-car`).
+
+**Gym's collision flag.** Measured under the pre-2026-08-24 geometry, gym's own collision check never fired at all: `side_distances` computed to all zeros with the LiDAR outside the ±0.29 m box, and `range_min` 0.05 exceeds the 0.005 `ttc_threshold`. A car drove the whole circuit through walls unflagged. The corrected 0.26 m LiDAR offset puts the sensor back inside that box, and the flag does fire now (measured 2026-10-20), when padded envelopes close on each other or a wall. Its response is `state[3:] = 0`, which zeroes the car's yaw and turned two simulated cars round to lap backwards. See "Why this file exists" above and `tools/f1tenth_sim/README.md` #12.
