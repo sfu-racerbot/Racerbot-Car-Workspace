@@ -67,6 +67,7 @@ Every change from that merge to what either car runs is listed in [unify-behavio
 | `particle_filter` | **real git submodule** | `f1tenth/particle_filter` | `humble-devel` |
 | `range_libc` | **real git submodule** | `f1tenth/range_libc` | `humble-devel` |
 | `transport_drivers` | **real git submodule** | `ros-drivers/transport_drivers` | `humble` |
+| `racerbot_wiimote` | **team git submodule** | `sfu-racerbot/ros2_wiimote_driver` | `main` (pinned commit; holds the `racerbot_wiimote_driver` and `racerbot_wiimote_msgs` packages; see [wiimote.md](wiimote.md)) |
 | `web_dashboards` | **team git submodule** | `sfu-racerbot/web-dashboards` | `main` (pinned commit; holds the `web_dashboard` and `usb_cam_stream` packages under `car/ros/`) |
 | `f1tenth_system` | **vendored (plain tracked files, NOT a submodule)** | was `f1tenth/f1tenth_system` | was `humble-devel` |
 | `tools/imu_calibration` (not under `src/`) | **merged in with its history (git subtree, 2026-10-31), plain tracked files** | was `sfu-racerbot/imu-calibration` | was `main` (`0d99cd2`) |
@@ -254,7 +255,7 @@ git clone --recurse-submodules https://github.com/sfu-racerbot/Racerbot-Car-1-Wo
 
 **Working when:** `src/particle_filter/` and the other submodule directories contain files, not just empty folders.
 
-**Forgot `--recurse-submodules`?** Or does your clone predate a submodule being added? The submodule paths — `racerbot_a/`, `racerbot_b/`, `particle_filter/`, `range_libc/`, `transport_drivers/`, `web_dashboards/` — will exist but be empty. Fix it with:
+**Forgot `--recurse-submodules`?** Or does your clone predate a submodule being added? The submodule paths — `racerbot_a/`, `racerbot_b/`, `particle_filter/`, `range_libc/`, `racerbot_wiimote/`, `transport_drivers/`, `web_dashboards/` — will exist but be empty. Fix it with:
 
 ```bash
 git submodule update --init --recursive
