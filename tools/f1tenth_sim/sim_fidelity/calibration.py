@@ -411,7 +411,11 @@ PROVENANCE: dict[str, tuple[Provenance, str]] = {
     ),
     "steering_rate_max": (
         Provenance.DERIVED,
-        "selected car's effective vesc.yaml throttle_interpolator max_servo_speed, rad/s",
+        "selected car's effective vesc.yaml throttle_interpolator max_servo_speed, rad/s. No launch file "
+        "starts throttle_interpolator on the car (absent from every recorded metadata/params, 2026-11-11), so "
+        "the real rate is the Traxxas 2075 servo's: 0.17 s/60 deg at 6 V, about 4.7 rad/s at the wheels unloaded. "
+        "4.7 was tried on the November rb2 rollouts (2026-12-19) and changed nothing on our own drives and "
+        "worsened the others slightly, so 3.2 stays. docs/sim-calibration.md#turning-at-speed-december-2026",
     ),
     "steering_servo_gain": (
         Provenance.MEASURED,
