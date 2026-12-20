@@ -296,6 +296,104 @@ Comparing the last three is how you diagnose "why isn't the car doing what my co
 | `web_dashboard` | submodule, `src/web_dashboards/car/ros/web_dashboard` ([sfu-racerbot/web-dashboards](https://github.com/sfu-racerbot/web-dashboards)); car 1's settings in `racerbot_launch/config/web_dashboard_rb1.yaml` | The car-side server for the browser dashboard at dashboard.sfuracerbot.ca: map/scan/pose over a WebSocket, plus a live tuning panel for the driving nodes' parameters. Publishes to no topic and cannot move the car, so it isn't subject to the deadman policy below — see [web-dashboard.md](web-dashboard.md). Also ships foxglove_bridge's config, whose client publishing is off ([foxglove-bridge.md](foxglove-bridge.md)) |
 | `racerbot_launch` | local, `src/racerbot_launch` | Top-level SLAM, automatic map-to-race, and saved-map race launches |
 
+### Package details
+
+> Moved here from `CLAUDE.md` on 2026-12-19; `CLAUDE.md` now keeps one line per package. **Skip this section on a first read.** Come back to it when you work on one of these packages.
+
+#### `gap_follow`
+
+- Opponent awareness for several cars (`opponent_tracking.py`, `enable_opponent_awareness`) has been on by default since 2026-10-28. Turn it off with `gap_follow_launch.py opponent_awareness:=false`.
+- The mapping launches (`map_course`, `auto_map_race`, `autonomous_mapping_launch.py`) turn opponent awareness off, since mapping is always one car. `opponent_awareness:=true` turns it on there.
+- The follow cap is held for 1 s after a followed car is lost (`opponent_follow_memory_sec`; 0 turns the memory off).
+- Launch boost (`launch_boost.py`) has been on by default since 2026-10-30. `launch_boost:=false` turns it off, and the mapping launches turn it off.
+- What launch boost does: the first driving tick after LB goes straight to full speed, with no ramp, corner, corridor or opponent caps. It holds straight while its own straight path is clear (a car alongside does not steer it), until the braking ceiling reaches the car's speed, or for 3 s or 5 m.
+- Launch boost runs once per node. The deadman, TTC, emergency, braking and [curvature](glossary.md#curvature) limits always apply.
+- Launch boost is simulator-validated only; it has never run on the floor.
+
+#### `racerbot_sim`
+
+- It exposes F1TENTH Gym as the car's own topics (`/scan`, `/odom`, TF), replacing only the hardware layer. The real stack above it (SLAM, `auto_map_race`, the dashboard) runs unchanged.
+- `sim_race_launch.py` runs two cars, including `opponent:=team_a`.
+- It has a hard interlock against running beside real drivers. See [ros-simulator.md](ros-simulator.md).
+
+#### `web_dashboard` (+ `usb_cam_stream`)
+
+- Both packages live under `car/ros/` in the git submodule `src/web_dashboards` ([sfu-racerbot/web-dashboards](https://github.com/sfu-racerbot/web-dashboards), `main`). The site, both packages and their docs live in that repo, which ships generic defaults.
+- It is the car-side server of the browser dashboard at dashboard.sfuracerbot.ca, over WebSocket.
+- Per-car settings are in `src/racerbot_launch/config/web_dashboard_<id>.yaml`, site `rb1`/`rb2`.
+- Start it with `ros2 launch racerbot_launch dashboard_launch.py`. A bare `web_dashboard_launch.py` allows no site.
+- `ros2 launch racerbot_launch camera_launch.py` picks the car's camera.
+- Both cars run it at boot:
+  - Car 1: `web-dashboard.service`, beside remote desktop (`x11vnc`/`novnc`, `rd-rb1`) and SSH (`ssh-rb1`), in `tools/systemd/`.
+  - Car 2: `racerbot-dashboard.service` in `src/racerbot_launch/systemd/`.
+  - Each directory's `install.sh` refuses on the other car.
+- `dashboard_test_launch.py` starts no second dashboard unless `dashboard:=true` (decision 16).
+- It also ships foxglove_bridge's config (client publishing off) and its boot unit.
+- It publishes to no ROS topic, so it is not subject to the safety policy below.
+- It has four bounded write paths, all on by default (see the security note in [web-dashboard.md](web-dashboard.md)):
+  1. Live tuning (`set_parameters`). The car's `tuning_config_files` are the shared config, then the car's calibration and tuning overlays. Saving writes each value into the last of those files that already holds the key, else into the shared file (web-dashboards `836a004`).
+  2. Stopping a driving process (OS signals).
+  3. Resetting live SLAM (`slam_toolbox/reset`), refused while a driving node runs.
+  4. Deleting a saved run directory on disk. The run-delete panel lists only the car's own `data/<id>/racerbot_auto` and `data/<id>/racerbot_sim/auto`.
+
+#### `race_diagnostics`
+
+- A read-only run recorder and post-run analyzer.
+- `auto_record`, started by every bringup (`record:=false` turns it off), records each run of any algorithm: any non-bringup publisher on `/drive` and the other command topics, ours or team A's. It runs `record_run.py` with `name_prefix:=auto_`.
+- It never records beside another recorder (`race_diag_node`, `rosbag2_recorder*`).
+- It reads the graph, subscribes to `/joy` (LB state) and publishes `/auto_record/start`. It publishes no drive topic.
+- A paused standby recorder waits while idle, and nothing joins the graph while LB is held. The logic is in `auto_record.py`, with no rclpy.
+- It is a vendored bringup addition on both cars ([git-setup.md](git-setup.md) Addition 6).
+- Runs go under `data/<id>/`. `metadata/car.yaml` records the car and each calibration/tuning overlay's sha256.
+- The analyzer checks pipeline health, pose lag, watchdog stops and the rosbag. It only subscribes.
+- Each run also gets `metadata/`. It holds the git state and diff of racerbot-ws (which includes `tools/imu_calibration/`), copies of the IMU calibration, and every node's parameters. `snapshot_params` collects the parameters, and only calls parameter services. See [run-diagnostics.md](run-diagnostics.md).
+- `tools/run_analysis/imu_report.py <run>` compares gyro, steering-model and LiDAR turn rates, and SLAM's heading corrections.
+
+#### `racerbot_doctor`
+
+- Run it with `ros2 run racerbot_doctor doctor`. `--car` selects the car to inspect.
+- `racerbot_doctor.car.spec_for` builds the checks from the car profile: the USB Hokuyo ladder and UVC camera on car 1, the Ethernet ladder and RealSense on car 2.
+- The first line names the car, its serial and any tuning overrides.
+- For each device it names the first broken layer: USB/link → kernel driver → `/dev` and permissions → ROS driver process → rate → content. It reads the 3S battery from `/sensors/core`.
+- With `teleop_launch.py` up, a "Drive path" section follows `/joy` → `/teleop` → `/ackermann_cmd` → `/commands/motor/speed` and reports LB held and non-zero motor commands.
+- It checks both `js*` and `event*` readability (`joy_node`/SDL2 opens `event*`).
+- It never publishes, and never opens any tty, camera or input node. A static test enforces this.
+- Only `live.py` imports rclpy; the rest runs unsourced.
+- Shared thresholds and driver defaults are in `car.py`, addresses in the profile. Keep them in step with the car's effective `vesc.yaml`, `sensors.yaml`, and `bringup_launch.py`'s laser TF.
+
+#### `imu_bridge`
+
+- `imu_bridge_node` publishes calibrated car-axis `/imu/*` from the VESC IMU and the BNO085. On car 1 the BNO085 is on Jetson I2C bus 7, via `tools/imu_calibration/tools/bno_i2c_bridge.py` → `/tmp/bno085`.
+- Each car's mounts and calibration live in `src/racerbot_car/cars/<id>/imu/`. The calibration code is `tools/imu_calibration/`, the former sfu-racerbot/imu-calibration repo, in this workspace with its history since 2026-10-31.
+- `vehicle_state_node` publishes:
+  - `/odom/fused`: Kalman speed from the wheels plus the BNO's forward acceleration, slip-gated, clamped to ±0.3 m/s of the wheel speed, and exactly the wheel speed without acceleration data.
+  - `/steering/measured` (`JointState` "steering"): `atan(L·yaw/v)`, NaN below 0.3 m/s or when the gyros disagree.
+  - Gyro odometry `/odom/imu` (frame `odom_imu`): vesc_to_odom's distance with the gyro's heading, falling back exactly to `/odom`.
+- With `publish_odom_tf` it also publishes `odom_imu -> odom`, so SLAM can map on `odom_imu` while vesc_to_odom keeps `odom -> base_link`. It stops that transform for good if anything else parents `odom`.
+- It never publishes drive topics. `check_output_topics`/`check_frames` refuse drive-like names, `/odom`, and tree-breaking frames.
+- The math is in `vehicle_state.py`, with no rclpy.
+- `imu_bridge_node` also publishes `/imu/status`: latched JSON `ok`/`waiting`/`fault` for the primary IMU (startup bias, stationary gravity check, all-zero, non-finite, stale; `imu_health.py`). `neural_racer` requires it.
+- It is the only owner of `/imu/*`. The separate `racerbot_imu` package was removed on 2026-10-24.
+- `vehicle_state_launch.py` starts all three. `map_course` includes it (`imu:=true`).
+- `fused_speed:=true` points `gap_follow` at `/odom/fused` (off by default).
+- `gyro_odom:=true` moves slam_toolbox to `odom_imu`. That is the `map_course` default whenever `imu` is on, on both cars, with `slam_gyro.yaml` (decision 14).
+- See [src/imu_bridge/README.md](../src/imu_bridge/README.md).
+
+#### `racerbot_wiimote` (`racerbot_wiimote_driver`, `racerbot_wiimote_msgs`)
+
+- A team git submodule, `sfu-racerbot/ros2_wiimote_driver` `main`, pinned. Fix it there, then bump the pointer.
+- The Wiimote publishes `sensor_msgs/Joy` on `/wiimote/joy`, never `/joy`: a Wiimote must not act as the F710's LB for autonomy.
+- `wiimote_teleop_launch.py` is a manual control layer (driver + `joy_teleop` → `/teleop`). Run it instead of `teleop_launch.py`, never beside it.
+- Every button and axis is zero unless "2" (its deadman) is held. It publishes that zero frame whenever the Wiimote is missing, disconnected or silent for 0.5 s.
+- Both launch files also run `wiimote_connect --wait`, which pairs or reconnects over Bluetooth and prints what to press. `connect:=false` turns it off; tests must use it.
+- It needs `apt install xwiimote libxwiimote-dev bluez`. See [wiimote.md](wiimote.md).
+
+#### `racerbot_launch`
+
+- `ros2 run racerbot_launch map_course` needs `bringup_launch.py` already up, and never starts drivers itself.
+- It drives 3 gap_follow laps, saves the map and racing line, shuts down, and prints `race_launch.py run_dir:=...` commands, seeded from the run's `start_pose.yaml`, with no RViz.
+- Daily commands: [launchstart.md](launchstart.md).
+
 ---
 
 ## The safety model (read this before writing autonomy code)
