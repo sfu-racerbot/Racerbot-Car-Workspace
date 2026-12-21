@@ -1,4 +1,4 @@
-# Car 2's IMU calibration: PROVISIONAL. The team lead's call (2026-10-31): car 2's IMU calibration is still to be done. The BNO mount yaw and position are not measured (see the bno block); car 2's IMU features (impact stop, traction, understeer) stay off.
+# Car 2's IMU calibration: PROVISIONAL. The team lead's call (2026-10-31): car 2's IMU calibration is still to be done. The BNO mount, position and 12-pose accel fit were measured 2026-12-21 (see the bno block), not yet driven; car 2's IMU features (impact stop, traction, understeer) stay off.
 # Car geometry and IMU mounting. Car frame (ROS): x forward, y left, z up, origin = car center.
 # Tape-measure positions to the IMU chip, not the board edge. Update after tools/calibrate_imu.py --step mount.
 
@@ -23,10 +23,14 @@ imus:
     can_id: null                 # set if this VESC is reached through another one over CAN
     calib: calib/vesc_calib.json
   bno:                           # BNO085, car 2: Jetson I2C bus 7 (0x4A) via tools/bno_i2c_bridge.py
-    position: [0.14, 0.00, 0.06]      # NOT measured on car 2 yet (nominal)
-    rpy_deg: [90.80, 0.24, 0.24]      # car 2, 2026-10-29: roll/pitch from gravity, parked (level_rotation).
-                                      # Yaw 0.24 is NOT measured: redo calibrate_imu.py --imu bno --step mount
-                                      # (push forward) before trusting x/y. z (yaw rate) is right either way.
+    position: [0.18, 0.00, 0.05]      # car 2, 2026-12-21: centre of the front axle (wheelbase / 2 ahead of car
+                                      # center), chip 10 cm off the ground = 5 cm above axle height (wheel_radius 0.05)
+    rpy_deg: [88.95, 1.37, 91.32]     # car 2, 2026-12-21, on the lab floor after the 12-pose accel fit:
+                                      # roll/pitch from gravity (the floor is ~1-4 deg off level, not corrected);
+                                      # yaw from a forward push, accelerating phase only (first 0.5 s), raw log
+                                      # data/rb2/imu_calibration/20261221_151708_calib_bno. The tool's own printout
+                                      # (82.98) averaged in the roll-out deceleration. Cross-check: wheels-down +
+                                      # nose-up poses give yaw 93.05. Sensor +Z = car front, +X = car left, +Y = up.
     weight: 1.0
     port: /tmp/bno085            # the bridge's pty (car 2); was /dev/ttyACM1 for a microcontroller
     baud: 921600
