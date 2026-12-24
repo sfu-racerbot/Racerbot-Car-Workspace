@@ -196,3 +196,50 @@ def test_wheel_angle_matches_physical_steering():
             assert ours == 0.0
         else:
             assert 0.325 / math.tan(ours) == pytest.approx(0.36 / math.tan(cmd), rel=1e-9)   # m, same circle
+
+
+def test_linkage_matches_the_plants_interpolation():
+    """Oracle: np.interp, which FidelityPlant.step uses on CarCalibration.steering_linkage."""
+    p = from_calibration('rb2')
+    assert len(p.linkage_commands) == len(p.linkage_angles) >= 2, 'car 2 has a fitted linkage'
+    cmd = np.linspace(-0.8, 0.8, 97)
+    bp = BatchParams.constant(p, 97, 'cpu', dtype=torch.float64)
+    ours = actuation.linkage(torch.tensor(cmd), bp).numpy()
+    assert np.allclose(ours, np.interp(cmd, p.linkage_commands, p.linkage_angles), atol=1e-12)   # rad
+    none = BatchParams.constant(CarParams(), 97, 'cpu', dtype=torch.float64)
+    assert np.array_equal(actuation.linkage(torch.tensor(cmd), none).numpy(), cmd)
+
+
+@pytest.mark.parametrize('car_id', ['rb1', 'rb2'])
+def test_a_whole_drive_matches_the_referees_plant(car_id):
+    """Oracle: FidelityPlant itself on the empty replay floor, through slam_rollout.make_plant: 2 s of swerving, launching
+    and braking commands, delays, linkage, speed loop, friction clamp, servo and tyres together."""
+    fidelity.ensure_paths()
+    import slam_rollout as sr
+    cal = fidelity.calibration_module().calibration_for_car(car_id)
+    t = np.arange(80) * 0.025
+    commands = np.stack([0.4 * np.sin(4.0 * t), np.where(t < 1.2, 4.5, 1.5)], axis=1)
+    start = np.array([[0.0, -25.0, 0.0]])
+    plant = sr.make_plant(cal)
+    try:
+        plant.reset(start, speeds=[2.0])
+        x = torch.tensor(plant.env.unwrapped.sim.state.state.copy(), dtype=torch.float64)
+        truth = []
+        for command in commands:
+            plant.step([command])
+            truth.append(plant.env.unwrapped.sim.state.state[0].copy())
+    finally:
+        plant.close()
+    bp = BatchParams.constant(from_calibration(car_id), 1, 'cpu', dtype=torch.float64)
+    lines = [actuation.DelayLine((1,), 8, ticks) for ticks in (bp.steer_delay_ticks, bp.speed_delay_ticks)]
+    ours = []
+    for steer, speed in commands:
+        steer, speed = (line.push(torch.tensor([v], dtype=torch.float32)).double() for line, v in zip(lines, (steer, speed)))
+        u = actuation.actuate(steer, speed, x[:, 3], x[:, 2], bp)
+        for _ in range(5):
+            x = dynamics.rk4(x, u, bp, 0.005)
+        ours.append(x[0].numpy().copy())
+    truth, ours = np.array(truth), np.array(ours)
+    assert np.ptp(truth[:, 5]) > 2.0 and np.ptp(truth[:, 3]) > 1.0, 'the drive must turn both ways and change speed'
+    assert np.allclose(ours[:, :4], truth[:, :4], atol=2e-3)      # m, m, rad, m/s
+    assert np.allclose(ours[:, 5:], truth[:, 5:], atol=5e-3)      # rad/s, rad

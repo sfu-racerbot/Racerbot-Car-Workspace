@@ -11,7 +11,17 @@ changes and new/removed parameters called out explicitly. Upstream
 submodule bumps don't go here (see `docs/git-setup.md`) — this file is
 for changes the team made.
 
-## 2026-12-17 (latest): the Wiimote connects from its launch command; the driver is a submodule
+## 2026-12-24 (latest): simulated car 2 steers when the real one does
+
+Simulator only; no car config or driving code changed. Replayed against 43 recorded drives kept out of the fit, car 2's position error after 4 s fell 17 to 41% and its yaw rate error 26 to 36%. How, and what is still uncertain: [docs/sim-calibration.md](docs/sim-calibration.md#steering-that-answers-sooner-car-2-2026-12-24).
+
+- **Car 2's default plant:** steering delay 3 ticks → 1, servo gain 15 → 25.9 /s, rate 3.2 → 2.45 rad/s, a 0.008 rad trim, yaw inertia 0.0498 → 0.119 kg m², friction 0.55 → 0.477, stiffer tyres. Simulator results on car 2's default from before this are not comparable; `--floor before_replay_2026_12_rb2` brings the old plant back. The measured floor profiles and car 1 give the same results as before.
+- **New floor profile `sliding_2026_12_rb2`:** car 2 on tyres that can let go. The grip scale now works with such tyres.
+- **New tools:** `fit_replay.py` (fit, choose, judge) and `replay_fast.py` (compiled replays).
+- **Plausible ranges** for every fitted number, car and floor kept apart: `PLAUSIBLE_CAR`, `PLAUSIBLE_FLOOR` in `sim_fidelity/calibration.py`.
+- **Neural Racer's training simulator** follows the car's steering linkage, spreads the steering delay around the selected car's own, and has a `floors` randomization profile for one car on any floor. No policy was retrained.
+
+## 2026-12-17: the Wiimote connects from its launch command; the driver is a submodule
 
 `ros2 launch racerbot_wiimote_driver wiimote_teleop_launch.py` (or `wiimote_driver_launch.py`) now gets the Wiimote connected by itself and prints what to press: the red SYNC button for a first pairing, any button to wake a paired one. Before, you ran `wiimote_connect` by hand first. Tested with the driver's pytest suite against fake `bluetoothctl` (17 passed; every new test was checked to fail with the code broken). Not yet run on the car.
 

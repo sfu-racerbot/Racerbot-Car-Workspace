@@ -17,7 +17,7 @@ import torch
 import yaml
 
 from neural_racer_train import diagnose, matchmaking, retrain, tracks
-from neural_racer_train.gpu_sim.params import (FITTED_RANDOMIZATION, RANDOMIZATION, BatchParams, CarParams,
+from neural_racer_train.gpu_sim.params import (FITTED_RANDOMIZATION, RANDOMIZATION, RANDOMIZATION_PROFILES, BatchParams, CarParams,
                                              from_calibration, max_delay_ticks)
 from neural_racer_train.gpu_sim.sim import BatchedRaceSim, Level
 from neural_racer_train.learn import CLUB_MAP_DIR, Runner, heldout_real
@@ -53,6 +53,30 @@ def test_fitted_is_narrower_than_wide_and_wide_is_unchanged():
         wk, ws = RANDOMIZATION[name]
         if kind == 'rel' and wk == 'rel':
             assert spread <= ws, name
+
+
+@pytest.mark.parametrize('car_id', ['rb1', 'rb2'])
+def test_every_profile_trains_around_the_cars_own_steering_delay(car_id):
+    # car 2's delay became 1 tick on 2026-12-24; a fixed 2 to 4 tick spread would never have shown it that.
+    p = from_calibration(car_id)
+    for profile in RANDOMIZATION_PROFILES:
+        b = BatchParams.randomized(p, 2048, torch.Generator().manual_seed(0), profile=profile)
+        nominal = p.steer_delay_ticks
+        assert set(b.steer_delay_ticks.long().tolist()) == {nominal - 1, nominal, nominal + 1}, profile
+
+
+def test_floors_profile_covers_every_measured_floor_and_keeps_the_car():
+    from neural_racer_train.fidelity import calibration_module
+    c, p = calibration_module(), from_calibration('rb2')
+    b = BatchParams.randomized(p, 4096, torch.Generator().manual_seed(0), profile='floors')
+    low, high = c.PLAUSIBLE_FLOOR['rb2']['surface_friction']
+    assert float(b.mu.min()) < low and float(b.mu.max()) > high
+    low, high = c.PLAUSIBLE_CAR['rb2']['steering_rate_max']                       # rad/s
+    assert float(b.steering_rate_max.min()) > 0.95 * low and float(b.steering_rate_max.max()) < 1.15 * high
+    assert 0.005 < float(b.steer_trim_error.abs().max()) <= 0.008                 # rad
+    for name in ('m', 'wheelbase', 'linkage_commands'):                           # measured, so never spread
+        v = getattr(b, name)
+        assert torch.equal(v, v[:1].expand_as(v)), name
 
 
 def test_delay_lines_hold_the_longest_fitted_delay():

@@ -37,6 +37,8 @@ def test_frozen_tyre_baseline_and_candidate_keep_pre_speed_scales(car):
     if car == 'rb2':
         assert current.odom_speed_scale == 1.0261486728316354
         assert current.speed_command_scale == 1.0108904807240708
+        # ... and the 2026-12-24 replay fit.
+        current = with_floor('before_replay_2026_12_rb2', current)
     base = ft.base_calibration(car)
     assert base == replace(current, cornering_stiffness_front=4.718,
                            cornering_stiffness_rear=5.4562, tyre_model=None, grip_curve=None,
