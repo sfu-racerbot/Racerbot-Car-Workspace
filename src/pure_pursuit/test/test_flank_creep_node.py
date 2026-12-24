@@ -15,6 +15,7 @@ import os
 import numpy as np
 import pytest
 import rclpy
+import yaml
 from geometry_msgs.msg import PoseStamped
 from rclpy.duration import Duration
 from sensor_msgs.msg import Joy, LaserScan
@@ -240,9 +241,107 @@ def test_recorded_flank_stop_scans_are_free_along_the_arc():
 
 
 def test_shipped_config_turns_the_creep_on():
-    import yaml
     path = os.path.join(os.path.dirname(__file__), '..', 'config', 'pure_pursuit.yaml')
     with open(path) as f:
         params = yaml.safe_load(f)['pure_pursuit_node']['ros__parameters']
     assert params['flank_creep_length'] == pytest.approx(0.50, abs=1e-12)  # plan Task 3
     assert params['flank_creep_margin'] == pytest.approx(0.01, abs=1e-12)
+
+
+# --- Creep past tier 0 (2026-12-01) ---
+# 0.05 m off the 0.31 m body: past emergency_stop_clearance (0.03 m), short of
+# emergency_escape_clearance (0.10 m). Heading 0.6 rad right of the line, the
+# tracking law steers hard left, away from the wall. Tier 1's swept-path band
+# reads that wall, alongside the outside of the turn, as 0.0 free; the body's
+# own rectangle only moves away from it. Before this the node latched in
+# 'emergency_obstacle' here (simulator, rb2 20261111-152132's stop with the
+# exact LiDAR: 0.09-0.13 m in 3 s, tools/f1tenth_sim/tests/test_map_racer_stuck_case.py).
+#
+# These need the steering limit each car really has. The band first reads that
+# wall as 0.0 somewhere between 0.26 and 0.30 rad of lock; the node's
+# bare default, 0.26, never gets there, tier 1 passes, and tier 2's raw-scan
+# avoidance drives instead. The first version of these tests used the bare
+# default and failed on car 2 on 2026-12-21 for that reason alone.
+WALL_PAST_TIER0 = 0.155 + 0.05
+STEER_AWAY = -0.6   # yaw, rad: the line is to the car's left
+CARS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'racerbot_car', 'cars')
+
+
+@pytest.fixture(params=['rb1', 'rb2'])
+def steering_limit(request):
+    """Node arguments: the car's own max_steering_angle, from the calibration
+    file its launch loads (0.33 rad car 1, 0.42 rad car 2)."""
+    path = os.path.join(CARS_DIR, request.param, 'calibration', 'pure_pursuit.yaml')
+    with open(path) as f:
+        limit = yaml.safe_load(f)['pure_pursuit_node']['ros__parameters']['max_steering_angle']
+    return ('-p', f'max_steering_angle:={limit}')
+
+
+def _left_steering_ticks(node, ticks, **kw):
+    published = _capture(node)
+    for _ in range(ticks):
+        _tick(node, _scan(wall_right=WALL_PAST_TIER0), yaw=STEER_AWAY, **kw)
+    return published
+
+
+def test_precondition_tier1_band_trips_on_the_wall_alongside(make, steering_limit):
+    node = make(*CREEP, *steering_limit)
+    scan = _scan(wall_right=WALL_PAST_TIER0)
+    body = node._footprint_clearance(scan)
+    assert node.emergency_stop_clearance < body < node.emergency_escape_clearance
+    assert node._arc_clearance(scan, node.max_steering_angle) < node.emergency_arc_clearance
+
+
+def test_creep_continues_past_tier0_when_only_the_band_trips(make, steering_limit):
+    node = make(*CREEP, *steering_limit)
+    published = _left_steering_ticks(node, 10)
+    assert published[-1].drive.steering_angle > 0.05, 'precondition: steering away from the wall'
+    assert node.last_decision_state == 'flank_creep'
+    assert published[-1].drive.speed == pytest.approx(node.emergency_escape_speed, abs=1e-9)  # m/s
+
+
+def test_past_tier0_with_creep_off_still_latches(make, steering_limit):
+    node = make('-p', 'flank_creep_length:=0.0', *steering_limit)
+    published = _left_steering_ticks(node, 10)
+    assert [m.drive.speed for m in published] == [0.0] * 10
+    assert node.last_decision_state == 'emergency_obstacle'
+
+
+def test_past_tier0_steering_toward_the_wall_still_stops(make, steering_limit):
+    node = make(*CREEP, *steering_limit)
+    published = _capture(node)
+    for _ in range(10):
+        _tick(node, _scan(wall_right=WALL_PAST_TIER0), yaw=0.6)
+    assert published[-1].drive.steering_angle < -0.05, 'precondition: steering toward the wall'
+    assert [m.drive.speed for m in published] == [0.0] * 10
+
+
+def test_past_tier0_a_return_in_the_cone_backstop_still_stops(make, steering_limit):
+    node = make(*CREEP, *steering_limit)
+    published = _capture(node)
+    for _ in range(10):
+        _tick(node, _scan(wall_right=WALL_PAST_TIER0, block=(-3.0, 3.0, 0.2)), yaw=STEER_AWAY)
+    assert [m.drive.speed for m in published] == [0.0] * 10
+
+
+def test_lb_released_during_creep_past_tier0_is_zero(make, steering_limit):
+    node = make(*CREEP, *steering_limit)
+    assert _left_steering_ticks(node, 5)[-1].drive.speed > 0.0, 'precondition: creeping'
+    published = _left_steering_ticks(node, 1, held=False)
+    assert published[-1].drive.speed == 0.0
+
+
+def test_joy_never_received_past_tier0_is_zero(make, steering_limit):
+    node = make(*CREEP, *steering_limit)
+    assert [m.drive.speed for m in _left_steering_ticks(node, 5, held=None)] == [0.0] * 5
+
+
+def test_stale_joy_during_creep_past_tier0_is_zero(make, steering_limit):
+    node = make(*CREEP, *steering_limit)
+    assert _left_steering_ticks(node, 5)[-1].drive.speed > 0.0, 'precondition: creeping'
+    published = _capture(node)
+    node.last_joy_time = node.get_clock().now() - Duration(seconds=node.joy_timeout_sec + 0.1)
+    _pose(node, yaw=STEER_AWAY)
+    node.scan_callback(_scan(wall_right=WALL_PAST_TIER0))
+    node.control_loop()
+    assert published[-1].drive.speed == 0.0
