@@ -1,4 +1,4 @@
-"""Car 2's measured body in the simulator (docs/sim-calibration.md, 2026-11-23).
+"""Each car's measured body in the simulator (docs/sim-calibration.md, 2026-11-23 and 2026-12-21).
 
 Runner: python3 -m pytest tools/f1tenth_sim/tests/ (the tool suites line in CLAUDE.md).
 """
@@ -13,7 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sim_fidelity.calibration import calibration_for_car  # noqa: E402
+from sim_fidelity.calibration import Provenance, calibration_for_car, describe  # noqa: E402
 
 
 def test_cg_follows_the_axle_weights():
@@ -38,8 +38,30 @@ def test_a_command_keeps_its_circle_on_the_real_axles(angle):
         assert abs(physical) < abs(angle)
 
 
-def test_a_car_without_a_measured_axle_distance_steers_unchanged():
+def test_car_1_has_its_own_weight_and_tape_values():
+    # Oracle: the 2026-12-21 scale photos (4.419 kg whole car, 2.037 kg front and 2.360 kg rear axle,
+    # battery in) and tape: 43 cm over both tyres less one 11.5 cm tyre, 29 cm over the tyre edges, LiDAR
+    # 23 to 24.5 cm ahead of the rear axle. Front/total = lr/L, as for car 2.
     cal = calibration_for_car('rb1')
+    assert cal.mass == pytest.approx(4.419, abs=1e-9)  # kg
+    assert cal.physical_wheelbase == pytest.approx(0.43 - 0.115, abs=1e-9)  # m
+    assert cal.lr / cal.physical_wheelbase == pytest.approx(2.037 / (2.037 + 2.360), abs=1e-9)
+    assert 0.23 <= cal.lidar_offset_x <= 0.245  # m
+    assert cal.body_width == pytest.approx(0.29, abs=1e-9)  # m
+    assert cal.wheelbase == 0.36  # commands keep meaning the circles they were fitted with
+
+
+def test_an_assumed_length_is_never_called_measured():
+    # Oracle: car 1's bumpers were never measured; the team chose car 2's length (2026-12-24).
+    rows = {name: (kind, source) for kind, name, _value, source in describe(calibration_for_car('rb1'))}
+    kind, source = rows['body_length']
+    assert kind is Provenance.ESTIMATED and 'ASSUMED' in source
+    assert rows['mass'][0] is Provenance.MEASURED
+    assert rows['yaw_inertia'][0] is Provenance.ESTIMATED
+
+
+def test_a_car_without_a_measured_axle_distance_steers_unchanged():
+    cal = replace(calibration_for_car('rb1'), physical_wheelbase=None)
     assert cal.physical_wheelbase == cal.wheelbase
     for angle in (-0.3, 0.0, 0.25):
         assert cal.physical_steering(angle) == angle
@@ -52,13 +74,14 @@ def test_physical_wheelbase_must_be_positive_and_finite():
             replace(cal, physical_wheelbase=bad)
 
 
-def test_the_plant_turns_each_command_on_the_calibrated_circle():
+@pytest.mark.parametrize('car', ['rb1', 'rb2'])
+def test_the_plant_turns_each_command_on_the_calibrated_circle(car):
     # Oracle: kinematic yaw rate u * tan(command) / 0.36 at a crawl (0.5 m/s, about
     # 0.15 m/s^2 lateral, where tyre slip is negligible). Driving the raw command on
-    # 0.325 m axles instead would turn about 11% faster (0.36 / 0.325).
+    # the real axles instead would turn 11% (0.36 / 0.325) or 14% (0.36 / 0.315) faster.
     pytest.importorskip('f1tenth_gym')
     import slam_rollout as sr
-    cal = replace(calibration_for_car('rb2'), steering_delay_ticks=0, speed_delay_ticks=0)
+    cal = replace(calibration_for_car(car), steering_delay_ticks=0, speed_delay_ticks=0)
     command, speed = 0.2, 0.5
     plant = sr.make_plant(cal)
     try:

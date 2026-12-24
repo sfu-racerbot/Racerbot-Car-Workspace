@@ -19,7 +19,7 @@ from imu_bridge.convert import G
 from imu_bridge.imu_health import ImuHealth, STATE_OK, STATE_WAITING, STATE_FAULT
 from racerbot_sim import sim_bridge as sim, tracks
 from racerbot_sim.sim_imu import (
-    GRAVITY, BNO_X_OFFSET, VESC_X_OFFSET, BNO_NOISE, VESC_NOISE, FAULTS,
+    GRAVITY, BNO_X_OFFSET, VESC_X_OFFSET, CAR_NOISE, FAULTS,
     ImuNoise, SimImu, ideal_reading,
 )
 
@@ -163,10 +163,11 @@ def test_gym_speed_ramp(gym_bridge):
     print(f'ramp peak={max(accels):.9f} m/s²')
 
 
-def test_stationary_noise_spread():
-    imu = SimImu(np.random.default_rng(20261026))
+@pytest.mark.parametrize('car', ['rb1', 'rb2'])
+def test_stationary_noise_spread(car):
+    imu = SimImu(np.random.default_rng(20261026), *CAR_NOISE[car])
     samples = [imu.step(0.0, 0.0, 0.025) for _ in range(20000)]
-    for prefix, noise in [('bno', BNO_NOISE), ('vesc', VESC_NOISE)]:
+    for prefix, noise in zip(('bno', 'vesc'), CAR_NOISE[car]):
         for suffix, std in [('gyro', noise.gyro_std), ('acc', noise.accel_std)]:
             values = np.array([getattr(s, f'{prefix}_{suffix}') for s in samples])
             # oracle: injected independent Gaussian noise has configured

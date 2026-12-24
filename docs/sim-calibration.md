@@ -205,12 +205,13 @@ The plant judges contact on the second layer when a track has one.
 
 | Value | Status |
 |---|---|
-| Wheelbase 0.36 m, track width 0.30 m, LiDAR 0.26 m ahead of the rear axle | measured with a tape, 2026-08-24 |
+| Wheelbase, width, LiDAR position | measured with a tape: [car 2](#car-2s-weight-and-body-2026-11-23) on 2026-11-23, [car 1](#car-1s-weight-and-body-2026-12-21) roughly on 2026-12-21. Steering commands still refer to 0.36 m |
 | Steering limits, trim, full stick | measured: circles 2026-10-16, yaw on 2026-10-30 |
 | Grip curve, steering delay, speed loop, braking, LiDAR | measured for the named floors, not universal car properties |
 | Wheel/ground speed ratio | measured from November [SLAM](glossary.md#slam) tracks: rb1 1.074658, rb2 1.026149; only rb2's derived speed scales passed the November rollout rule |
-| Overall length 0.535 m | Traxxas specification, not measured |
-| Mass 3.74 kg, yaw inertia, centre of gravity height and position | **assumed**: F1TENTH Gym defaults, never weighed |
+| Overall length | car 2 measured, 0.495 m; car 1 **assumed** the same |
+| Mass, front/rear balance | weighed per axle on both cars |
+| Yaw inertia, centre of gravity height | **assumed**: F1TENTH Gym defaults (inertia scaled with the mass), never measured |
 | Cornering stiffness and tyre saturation | **assumed in defaults**: Gym stiffness remains unchanged. November per-car saturating tyre fits were rejected on held-out drives; the older grip curve is floor-specific |
 
 `python3 tools/f1tenth_sim/sim_fidelity/calibration.py --car rb2` prints the current values and their sources, including which are still Gym defaults.
@@ -328,7 +329,7 @@ Car 2 was weighed and tape-measured on **November 23, 2026**. These values are n
 
 Yaw inertia was never measured. It is scaled with the measured mass. The padded safety envelope (`width` 0.31, `length` 0.58) is unchanged.
 
-**How steering works with the real wheelbase.** Car 2's steering map and full-lock angles were fitted on 2026-10-16 from driven circles, using `angle = atan(0.36 / radius)`. So a command of angle `a` really means "drive a circle of radius 0.36 / tan(a)". Every controller config still uses 0.36 m (`wheelbase`), and the real car is unchanged. The simulator now turns each command into the real wheel angle that drives that same circle on 0.325 m axles, `atan(tan(a) × 0.325 / 0.36)` (`physical_steering`). It then runs the physics (CG position, tyres, grip limit) on the real axles. A car with no measured axle distance (car 1) is unchanged.
+**How steering works with the real wheelbase.** Car 2's steering map and full-lock angles were fitted on 2026-10-16 from driven circles, using `angle = atan(0.36 / radius)`. So a command of angle `a` really means "drive a circle of radius 0.36 / tan(a)". Every controller config still uses 0.36 m (`wheelbase`), and the real car is unchanged. The simulator now turns each command into the real wheel angle that drives that same circle on 0.325 m axles, `atan(tan(a) × 0.325 / 0.36)` (`physical_steering`). It then runs the physics (CG position, tyres, grip limit) on the real axles. Car 1 has worked the same way since its [own measurements](#car-1s-weight-and-body-2026-12-21).
 
 **What it did to the scores.** `slam_rollout.py` on the ten November 11 rb2 drives in the table above:
 
@@ -344,11 +345,66 @@ The fit got about 3% worse on these drives. The measurements were adopted anyway
 
 The remaining gap is the same as before. In hard corners (|a_y| ≥ 3 m/s²) the simulator turns about **0.21 rad/s less** than measured on the evaluation drives. That points to grip at the limit, which the next fit has to address on top of these values. December 2026: that gap is on drives by other teams' code, where the car slid; on the club's own drives it is under 0.04 rad/s. See [Turning at speed](#turning-at-speed-december-2026).
 
+### Car 1's weight and body (2026-12-21)
+
+Car 1 was weighed with its battery in and tape-measured on **December 21, 2026**. Until then the simulator gave it car 2's old tape values and Gym's 3.74 kg. Car 1 is an older chassis, so nothing here is copied from car 2 except the length. The values are car 1's default (`RB1_MEASURED` in `sim_fidelity/calibration.py`):
+
+| What | Value | How good |
+|---|---|---|
+| Mass | **4.419 kg** (it was 3.74) | scale; the two axles alone read 4.397 kg |
+| Weight split | **46% front / 54% rear** (2.037 and 2.360 kg) | scale, one axle at a time |
+| Wheelbase, hub to hub | **0.315 m** (it was 0.36) | rough: 43 cm over both tyres minus one 11.5 cm tyre, about ±1 cm. It may really be car 2's 0.325 |
+| Rear hub centre to LiDAR centre | **0.2375 m** (it was 0.26) | rough: 23 to 24.5 cm |
+| Width over the tyres | **0.29 m** (it was 0.30) | tape |
+| Length, bumper to bumper | 0.495 m (it was 0.535) | **assumed** about the same as car 2's, never measured |
+| BNO085 IMU | 0.315 m ahead of the rear hub, 9 cm up | over the front axle |
+
+Yaw inertia is still Gym's, scaled with the mass. Commands still mean circles on 0.36 m axles, as for car 2.
+
+The car's own configs, and the ROS simulator's TF, keep `laser_offset_x: 0.26`. Moving it to 0.2375 on the car changes how it brakes for walls, so that needs its own change and a floor test.
+
+**What it did to the scores.** `slam_rollout.py`, mean window errors:
+
+| Car 1 drives | Values | 2 s yaw RMS rad/s | 2 s position m | 4 s yaw RMS rad/s | 4 s position m |
+|---|---|---:|---:|---:|---:|
+| November 11 development | before | .2618 | .625 | .2623 | 1.388 |
+| | **measured** | **.2765** | **.645** | **.2766** | **1.416** |
+| November 16 evaluation (one drive) | before | .3352 | .613 | .3486 | 1.324 |
+| | **measured** | **.3469** | **.644** | **.3587** | **1.401** |
+
+Replay got 2 to 6% worse, as it did when car 2 got its real body, and for the same reason: the tyre and friction numbers were tuned to the wrong body. Nearly all of it comes from the wheelbase. The measurements stay because they are what the car is, and the numbers that depend on the floor are what should be refitted.
+
+### IMU noise and knocks (2026-12-21)
+
+`tools/run_analysis/imu_noise.py` reads what one 25 ms control tick sees, after removing the car's real motion:
+
+| | Gyro, rad/s | Acceleration per axis, m/s² |
+|---|---:|---:|
+| Car 2 parked, 2 minutes (`20261221-115015-imu-stationary`) | .0010 | .030 |
+| **Car 2 driving at 1.5 m/s or more** (three November 11 runs) | **.040** | **1.15** |
+| **Car 1 driving** (`20261111-153721`) | **.057** | **1.45** |
+| Neural Racer's training simulator until now, a guess | .005 | .15 |
+
+Driving shakes the chip far more than its own noise does, and Neural Racer uses single unfiltered samples. So its training simulator now uses the driving values, and puts the IMU over the front axle instead of at the front bumper (`CarCalibration.imu_*`). Policies trained before this saw an IMU about 8 times cleaner than the real one. The ROS simulator (`racerbot_sim`) now has car 2's own parked noise, but does not model the shaking yet.
+
+**Car 2 needs its own impact threshold. This is a proposal: no config changed, and impact stop stays off on car 2.**
+
+- **Knocks:** seven by hand on the bench on December 21 peaked at 18.2, 24.2, 29.2, 36.5, 37.1, 43.4 and 44.7 m/s² (`20261221-115528-imu-bump`). Car 1's 33.7 m/s² threshold catches four of them.
+- **Normal driving:** in 36 of car 2's November runs, the largest spike that cost the car no speed was 13.1 m/s².
+- **Sudden losses of speed:** all nine larger spikes, 14.6 to 46.9 m/s², came with the car losing a third of its speed or more within half a second. Nobody has checked which of them were walls.
+
+| Threshold | Knocks caught, of 7 | Sudden losses caught, of 9 |
+|---|---:|---:|
+| 33.7 m/s², car 1's, used now | 4 | 3 |
+| **19.7 m/s²**, 1.5 times car 2's largest normal spike, as car 1's was derived | **6** | **6** |
+
+Before anyone uses it: set it per car, keep impact stop off, and repeat the bump test with the wheels off the ground and the motors running.
+
 ### Limits before trusting these numbers
 
 - `loc.py` predicts motion with wheel speed and gyro before correcting against scans. This is **not independent ground truth**.
 - rb1 rollout evaluation is one usable drive, not a broad floor survey.
-- Localization poses refer to the rear axle; the CG conversion used `l_r=.18 m` until 2026-11-23. Car 2 now uses its measured 42/58 balance, so `l_r` is about .137 m on the real 0.325 m axles (see above).
+- Localization poses refer to the rear axle; the CG conversion used `l_r=.18 m` until 2026-11-23. Car 2 now uses its measured 42/58 balance, so `l_r` is about .137 m on the real 0.325 m axles, and car 1 has used .146 m since 2026-12-21 (see above).
 - No steering-rack sensor was recorded. Initial steering uses command, not observed wheel angle.
 - Derivatives amplify localization noise. Sparse steady windows cannot identify axle forces reliably. No result here has been validated by driving a physical car.
 
