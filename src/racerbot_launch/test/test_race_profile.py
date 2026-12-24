@@ -57,3 +57,18 @@ def test_missing_selected_profile_is_named_even_when_default_exists(tmp_path):
     # oracle: spec, refuse the missing file instead of falling back to a faster one.
     with pytest.raises(RuntimeError, match='missing .*raceline_floor_test.csv'):
         _launch(tmp_path, 'raceline_floor_test.csv')
+
+
+def test_a_line_planned_for_another_floor_is_refused_but_its_floor_test_line_is_not(tmp_path, monkeypatch):
+    from racerbot_car import venue
+    from racerbot_car.identity import current_car_id
+    monkeypatch.setattr(venue, 'DATA_ROOT', tmp_path / 'data')
+    (tmp_path / 'map.yaml').touch()
+    for name in ('raceline_profiled.csv', 'raceline_floor_test.csv'):
+        (tmp_path / name).write_text('x,y,speed\n0,0,1\n')
+    rows = [('auto_map_race_node', 'profile_max_lateral_accel', 2.1, 'measured')]
+    venue.approve(venue.write_draft(current_car_id(), 'atrium', rows, {}), current_car_id(), 'Sam Lee')
+    # oracle: docs/venue-tuner.md -- a line carries its speeds; the floor-test line is capped at 1.5 m/s.
+    with pytest.raises(RuntimeError, match='race_line --run-dir'):
+        _launch(tmp_path)
+    _launch(tmp_path, 'raceline_floor_test.csv')

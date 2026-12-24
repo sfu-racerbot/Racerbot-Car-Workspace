@@ -322,8 +322,9 @@ def build_race_line(grid: OccupancyMap, seed_xy, cfg: RaceLineConfig) -> RaceLin
     return RaceLine(False, None, None, None, math.inf, tuple(candidates), reason)
 
 
-def write_race_line(out_dir, line: RaceLine, floor_test_speed: float = 1.5) -> dict:
-    """Write the selected waypoints without rounding away the checked geometry."""
+def write_race_line(out_dir, line: RaceLine, floor_test_speed: float = 1.5, limits=None) -> dict:
+    """Write the selected waypoints without rounding away the checked geometry. ``limits`` (planned_limits) records
+    what the speeds were planned with, for line_problem."""
     if not line.ok:
         raise ValueError(f'cannot write a failed race line: {line.reason}')
     if not math.isfinite(floor_test_speed) or floor_test_speed < 0:
@@ -351,24 +352,66 @@ def write_race_line(out_dir, line: RaceLine, floor_test_speed: float = 1.5) -> d
                             max_curvature=finite(c.max_curvature), reason=c.reason)
                        for c in line.candidates],
     }
+    if limits is not None:
+        report['limits'] = limits
     (out / 'race_line.json').write_text(json.dumps(report, indent=2, allow_nan=False) + '\n')
     return {'raceline_profiled.csv': float(speed.max()),
             'raceline_floor_test.csv': float(floor_speed.max())}
 
 
-def load_params(car_id=None, supervisor_config=None) -> dict:
-    """Read the same car layers as launch, including the unchanged controller stop."""
+def load_params(car_id=None, supervisor_config=None, venue=True) -> dict:
+    """Read the same car layers as launch, including the unchanged controller stop. ``venue=False`` leaves out today's
+    approved venue settings (simulators)."""
     from racerbot_car.identity import current_car_id
     from racerbot_car.layers import effective_config, effective_values, layered
     car_id = current_car_id() if car_id is None else car_id
     if supervisor_config is None:
-        values = effective_config('auto_map_race.yaml', 'auto_map_race_node', car_id)
+        values = effective_config('auto_map_race.yaml', 'auto_map_race_node', car_id, venue=venue)
     else:
-        values = effective_values(layered(str(supervisor_config), 'auto_map_race.yaml', car_id),
+        values = effective_values(layered(str(supervisor_config), 'auto_map_race.yaml', car_id, venue=venue),
                                   'auto_map_race_node')
     values['emergency_stop_distance'] = effective_config(
         'pure_pursuit.yaml', 'pure_pursuit_node', car_id)['emergency_stop_distance']
     return values
+
+
+# What a line's speeds promise about the floor, and whether more of it is bolder (+1) or more careful (-1).
+VENUE_LIMITS = {'profile_max_lateral_accel': 1, 'profile_max_lateral_accel_right': 1, 'profile_max_brake': 1,
+                'profile_speed_delay': -1}
+
+
+def planned_limits(values, car_id=None) -> dict:
+    """The part of ``values`` that depends on the floor, and whether today's venue file set any of it."""
+    from racerbot_car import venue
+    from racerbot_car.identity import current_car_id
+    measured = venue.active_keys('auto_map_race.yaml', current_car_id() if car_id is None else car_id)
+    return dict({key: float(values[key]) for key in VENUE_LIMITS}, venue=bool(measured))
+
+
+def line_problem(run_dir, car_id=None) -> str:
+    """Why the saved line in ``run_dir`` must be rebuilt before it is raced on today's settings; '' when it is fine.
+
+    A line carries its speeds, so one planned on a grippy day stays fast on a slippery one. Only checked when a venue
+    file is in use now or was when the line was built: without either, a line races exactly as it always has."""
+    from racerbot_car import venue
+    from racerbot_car.identity import current_car_id
+    car_id = current_car_id() if car_id is None else car_id
+    try:
+        planned = json.loads((Path(run_dir) / 'race_line.json').read_text()).get('limits')
+    except (OSError, ValueError, AttributeError):
+        planned = None
+    today_measured = bool(venue.active_keys('auto_map_race.yaml', car_id))
+    if not today_measured and not (planned or {}).get('venue'):
+        return ''
+    fix = f'Rebuild it: python3 -m pure_pursuit.race_line --run-dir {run_dir}'
+    if not planned:
+        return f"the line in {run_dir} does not say which grip it was planned for, and today's floor was measured. {fix}"
+    values = load_params(car_id)
+    bolder = [f'{key} {planned.get(key)} against {float(values[key])} today' for key, way in VENUE_LIMITS.items()
+              if key not in planned or way * (float(planned[key]) - float(values[key])) > 1e-6]
+    if bolder:
+        return f"the line in {run_dir} was planned for another floor ({'; '.join(bolder)}). {fix}"
+    return ''
 
 
 ADOPTED_FILES = ('map.yaml', 'raceline_raw.csv')
@@ -442,7 +485,7 @@ def main(argv=None) -> int:
     print(f'choice: {line.source if line.ok else "none"}; {line.reason}')
     if not line.ok:
         return 1
-    write_race_line(args.run_dir, line, values['floor_test_speed'])
+    write_race_line(args.run_dir, line, values['floor_test_speed'], planned_limits(values, args.car))
     return 0
 
 

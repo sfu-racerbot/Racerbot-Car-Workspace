@@ -9,6 +9,8 @@ The autotester runs the car through a fixed list of manoeuvres in stages. Before
 
 **Unlike the explorer, this node drives the car.** It publishes on `/drive`, and it moves only while LB is held.
 
+To set the drivers for a floor rather than collect data for the simulator, use the [venue tuner](venue-tuner.md), which is built on this.
+
 ## Highlights
 
 - **It collects the data ordinary laps never contain.** Steady circles at several speeds and steering angles in both directions, speed steps, hard stops, quick steering steps and slaloms. That is what a tyre model needs to learn how the car turns at speed ([sim-calibration.md](sim-calibration.md#turning-at-speed-december-2026)).

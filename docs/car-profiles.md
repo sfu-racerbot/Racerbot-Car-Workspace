@@ -92,6 +92,7 @@ A launch using `layers.layered()` / `car_params()` passes parameter files in thi
 1. The shared configuration, located by `layers.SHARED_CONFIGS` for code reading effective values.
 2. `cars/ID/calibration/CONFIG.yaml`, if it exists.
 3. `cars/ID/tuning/CONFIG.yaml`, if it exists.
+4. `data/ID/venue/active.yaml`, for gap follow, pure pursuit and the racing line only, if a person approved one today: the [venue tuner](venue-tuner.md#the-settings-file)'s settings for the floor the car is on. Launches refuse one that is out of date, edited or out of bounds.
 
 An overlay is a YAML parameter file applied after another file. Use the shared file's **exact node block name** and a `ros__parameters` mapping: differently spelled blocks can stay separate in ROS rather than overriding each other.
 

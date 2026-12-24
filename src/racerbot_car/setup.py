@@ -26,5 +26,5 @@ setup(
     description="Which car this is (rb1/rb2), and where that car's profile and data live",
     license='MIT',
     tests_require=['pytest'],
-    entry_points={'console_scripts': []},
+    entry_points={'console_scripts': ['venue = racerbot_car.venue:main']},
 )

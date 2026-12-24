@@ -78,7 +78,11 @@ TIME_TRIAL = {'aim_depth_bias': 1.0, 'max_lateral_accel': 3.0,
 TIME_TRIAL_BY_CAR = {}
 
 
-def time_trial_overrides(car_id):
+def time_trial_overrides(car_id, measured=frozenset()):
     """time_trial:=true's parameter overrides for ``car_id``: TIME_TRIAL plus that car's additions. The time
-    trial's refusal of opponent awareness always wins: a time trial is one car alone."""
-    return {**TIME_TRIAL, **TIME_TRIAL_BY_CAR.get(car_id, {}), 'enable_opponent_awareness': False}
+    trial's refusal of opponent awareness always wins: a time trial is one car alone.
+
+    ``measured`` names the settings today's approved venue file sets (racerbot_car.venue). Those stay: 3.0 m/s^2 is a
+    guess for a normal floor, and a slippery one was measured at less."""
+    overrides = {**TIME_TRIAL, **TIME_TRIAL_BY_CAR.get(car_id, {}), 'enable_opponent_awareness': False}
+    return {key: value for key, value in overrides.items() if key not in measured}
