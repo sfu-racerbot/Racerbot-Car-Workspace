@@ -97,7 +97,7 @@ These are simulated cars. The simulator's tyres were fitted to car 2's drives, a
 Lap times count only the courses both could finish, so the slick rows leave out where today's settings failed. "Slowest case" is the worst course at any of the three grips.
 
 - **What it buys:** today's settings hit a wall in 34 of 432 runs, all on slick floors, 28 of them with grip 15% lower still. The tuned ones hit none, even there.
-- **What it costs:** the map racer gives up 1 to 3% of lap time on the usual floor and 7% on a low one, where today's settings also finish every run. Today's settings already suit the floors the club has raced on. There the gain is room to the wall, not speed.
+- **What it costs:** the map racer gives up 1 to 3% of lap time on the usual floor and 7% on a low one, where today's settings also finish every run. Today's settings already suit the floors the club has raced on. There the gain is room to the wall, not speed. The slick floors here are slicker than any the club has measured (0.375 to 0.60).
 - **The riskiest tuned runs** passed 7 cm from a wall: gap follow on slick floors with grip 15% lower, and the map racer on the grippy floor with grip 15% higher.
 - **Not raced:** car 1, a second car on the track, pure pursuit without a map, and ramps.
 
