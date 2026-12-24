@@ -84,6 +84,10 @@ class OpponentParams:
     # ...and the same for the across-the-line-of-sight residual (a car crossing in front has radial ~0):
     # confirmed only when BOTH medians are below their limit. 0 never confirms.
     follow_static_tangential_speed: float = 1.5  # m/s
+    # A track beside this car's own path that is confirmed static after its moving flag drops keeps the
+    # stopped_release_sec hold only if it has travelled this far along the line of sight since it was first
+    # seen (docs/gap-follow.md#a-stopped-car-or-a-wall). On the path every one keeps it. 0 = every one keeps it.
+    follow_hold_min_travel: float = 0.8  # m
     follow_time_gap: float = 1.0     # s
     abort_speed_margin: float = 0.5  # m/s, drop behind an alongside car on refusal
     follow_lateral: float = 0.45     # m, |y| within which a car is "in path"
@@ -129,6 +133,10 @@ class OpponentParams:
         if not (math.isfinite(value) and 0.0 <= value <= 1.0):
             raise ValueError(
                 f'opponent_follow_static_radial_speed must be finite and in [0, 1] m/s, got {value!r}')
+        value = self.follow_hold_min_travel
+        if not (math.isfinite(value) and 0.0 <= value <= 3.0):
+            raise ValueError(
+                f'opponent_follow_hold_min_travel must be finite and in [0, 3] m, got {value!r}')
         value = self.follow_static_tangential_speed
         if not (math.isfinite(value) and 0.0 <= value <= 2.0):
             raise ValueError(
@@ -308,6 +316,9 @@ class Track:
     _confirmed: bool = False
     static_residual: float = math.nan  # median |radial residual| of the window when it was last evaluated
     static_tangential: float = math.nan  # median |tangential residual| likewise
+    _along: float = 0.0        # m, the radial residual summed over time: net travel along the line of sight
+    _along_min: float = 0.0
+    _along_max: float = 0.0
 
     @property
     def speed(self) -> float:
@@ -317,6 +328,18 @@ class Track:
     def static_confirmed(self) -> bool:
         """True when the radial residual says this object does not move (read-only; set by the tracker)."""
         return self._confirmed
+
+    @property
+    def travel(self) -> float:
+        """How far this object has moved along the line of sight since it was first seen, in m: the widest
+        excursion of the summed radial residual. A wall's residual is noise around 0, so it stays small
+        however fast this car drives past; a car that drove adds up its own metres."""
+        return self._along_max - self._along_min
+
+    def add_travel(self, metres: float):
+        self._along += metres
+        self._along_min = min(self._along_min, self._along)
+        self._along_max = max(self._along_max, self._along)
 
 
 STATIC_EXPIRY_SEC = 0.6    # s, a residual sample older than this is not used
@@ -376,6 +399,7 @@ class OpponentTracker:
             tangential = (near_range * dbeta / gap - v * math.sin(bearing)
                           + omega * (laser_x * math.cos(bearing) + near_range))
         t.samples.append((self.clock, residual, tangential))
+        t.add_travel(residual * gap)
         del t.samples[:-STATIC_NEWEST]
 
     def _confirm_static(self, t: Track):
@@ -824,6 +848,10 @@ class OpponentAwareness:
             bx, by = self.ego.to_body(t.x, t.y)
             if (bx <= -p.radius or abs(by) > p.relevant_lateral
                     or math.hypot(bx, by) > p.max_range):
+                continue
+            if (followable_only and t.static_confirmed and t.travel < p.follow_hold_min_travel
+                    and not self._on_my_arc(bx + t.near_dx, by)):
+                self.static_skipped.append(t.static_residual)
                 continue
             bvx, bvy = self.ego.vector_to_body(t.vx, t.vy)
             out.append((bx, by, bvx, bvy, bx + t.near_dx, t.near_range))

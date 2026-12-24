@@ -18,7 +18,7 @@
 
 Three things asked for the slow speeds:
 
-1. **Something beside the path followed as if it were another car: 56 s.** The follow rule held the car at 0.5 m/s (`opponent_follow_floor`), with 44 cm of room in the middle case. Many of these are pieces of wall; some were real cars. Not changed, see below.
+1. **Something beside the path followed as if it were another car: 56 s.** The follow rule held the car at 0.5 m/s (`opponent_follow_floor`), with 44 cm of room in the middle case. Many of these are pieces of wall; some were real cars. Not changed here; [a rule of its own](2026-12-24-stopped-car-or-wall.md) came after this.
 2. **A wall beside the body counted as in its path.** The swept-path band is 5 cm wider than the body on each side and reads 0 m for anything beside it. The ±30° cone counts a wall the car is turning away from as ahead. This is what the change fixes.
 3. **Really close: about 22 s.** The body was under 3 cm from the wall, or something was in the way. Left alone. Most of it is car 1 about 2 cm from a wall.
 
