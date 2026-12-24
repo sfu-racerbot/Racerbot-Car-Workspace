@@ -28,7 +28,7 @@ The grip, the steering and the brakes depend on the floor, so one set of driver 
 | Left circle, right circle | One lap at 1.0 m/s, then faster in steps to the limit, twice | Cornering limit each way, understeer | 3.4 m clear all round the circle's centre (car 1: 3.7 m) |
 | Stops | From 2, 2.5 or 3 m/s, whichever fits, asking 0.5 m/s² more each time | Braking limit and what sets it, braking delay | 4.4 to 8.7 m clear ahead |
 
-A clear floor of **7 × 7 m** does all of it (car 1: 7.5 × 7.5 m), with walls, boards or boxes round it for the LiDAR to measure against. The car asks to be moved about six times. It drives for about two minutes in all.
+A clear floor of **7 × 7 m** does all of it (car 1: 7.5 × 7.5 m), with walls, boards or boxes round it for the LiDAR to measure against. The car asks to be moved six or seven times. It drives for about two minutes in all.
 
 The tests are in [`limit_test.py`](../src/car_explorer/car_explorer/limit_test.py), on top of the autotester's room checks and guard. The numbers are worked out in [`venue_fit.py`](../src/car_explorer/car_explorer/venue_fit.py).
 
@@ -77,7 +77,31 @@ These are simulated cars. The simulator's tyres were fitted to car 2's drives, a
 
 ## Does it make the cars faster or safer?
 
-@@COMPARE@@
+**Safer on slick floors. Not faster overall.** [`venue_compare.py`](../tools/f1tenth_sim/venue_compare.py), 2026-12-24: the tuner measured six simulated floors, then car 2 raced alone on four club courses with the settings it wrote. Each floor was also raced with 15% less and 15% more grip than on the day it was measured. That is 864 runs of three laps, half on today's settings.
+
+| Floor (grip) | Driver | Lap time, tuned against today | Slowest case | Laps finished, of 108 | Runs that hit a wall, of 36 | Closest to a wall |
+|---|---|---|---|---|---|---|
+| Slick, sharp tyres (0.30) | Gap follow | 8% slower | 19% slower | 83 → 108 | 0 → 0 | 5 → 7 cm |
+| | Map racer | 9% slower | 15% slower | 54 → 108 | **18 → 0** | Contact → 15 cm |
+| Slick, sliding tyres (0.30) | Gap follow | 13% slower | 20% slower | 82 → 108 | **4 → 0** | Contact → 7 cm |
+| | Map racer | 8% slower | 13% slower | 66 → 108 | **12 → 0** | Contact → 11 cm |
+| Low (0.39) | Gap follow | 1% slower | 8% slower | 108 → 108 | 0 → 0 | 11 → 11 cm |
+| | Map racer | 7% slower | 11% slower | 108 → 108 | 0 → 0 | 5 → 14 cm |
+| Usual, sliding tyres (0.48) | Gap follow | 1% faster | 5% slower | 108 → 108 | 0 → 0 | 14 → 15 cm |
+| | Map racer | 3% slower | 5% slower | 108 → 108 | 0 → 0 | 5 → 10 cm |
+| Usual, sharp tyres (0.48) | Gap follow | 4% faster | 1% slower | 108 → 108 | 0 → 0 | 14 → 11 cm |
+| | Map racer | 1% slower | 2% slower | 108 → 108 | 0 → 0 | 5 → 10 cm |
+| Grippy (0.60) | Gap follow | 4% faster | No slower | 108 → 108 | 0 → 0 | 15 → 11 cm |
+| | Map racer | 2% faster | No slower | 108 → 108 | 0 → 0 | 5 → 7 cm |
+
+Lap times count only the courses both could finish, so the slick rows leave out where today's settings failed. "Slowest case" is the worst course at any of the three grips.
+
+- **What it buys:** today's settings hit a wall in 34 of 432 runs, all on slick floors, 28 of them with grip 15% lower still. The tuned ones hit none, even there.
+- **What it costs:** the map racer gives up 1 to 3% of lap time on the usual floor and 7% on a low one, where today's settings also finish every run. Today's settings already suit the floors the club has raced on. There the gain is room to the wall, not speed.
+- **The riskiest tuned runs** passed 7 cm from a wall: gap follow on slick floors with grip 15% lower, and the map racer on the grippy floor with grip 15% higher.
+- **Not raced:** car 1, a second car on the track, pure pursuit without a map, and ramps.
+
+So use it when the floor is new, dusty or changed. On a floor where the car already races well, `venue off` is a fair choice for a time trial.
 
 ## Safety
 
