@@ -34,11 +34,14 @@ def ray_box(ox, oy, dx, dy, cx, cy, cyaw, hx, hy):
 
 
 def cast(pool, slot, ox, oy, yaw, angles, cars=None, cast_limit: float = 12.0,
-         iters: int = 64, eps: float = 0.005, refine: int = 5):
+         iters: int = 64, eps: float = 0.005, refine: int = 5, probes: int = 6):
     """Ranges (E, C, B) for LiDARs at (ox, oy, yaw) of shape (E, C).
 
     cars: optional (cx, cy, cyaw, hx, hy, active) each (E, C) -- every car's
     body; a car never sees its own.
+
+    Walls are where the SDF reaches ``-pool.wall_offset`` of the slot's track:
+    a SLAM map's real walls lie that far inside its blocked cells.
     """
     E, C = ox.shape
     B = angles.shape[0]
@@ -46,24 +49,46 @@ def cast(pool, slot, ox, oy, yaw, angles, cars=None, cast_limit: float = 12.0,
     dx, dy = torch.cos(a), torch.sin(a)
     x0, y0 = ox.unsqueeze(-1).expand_as(a), oy.unsqueeze(-1).expand_as(a)
     sl = slot.view(E, 1, 1).expand_as(a)
+    offset = pool.wall_offset[slot].view(E, 1, 1)
     t = torch.zeros_like(a)
     last = torch.zeros_like(a)
     hit = torch.zeros_like(a, dtype=torch.bool)
+    entered = torch.zeros_like(a, dtype=torch.bool)
+    prev = torch.zeros_like(a)
     for _ in range(iters):
-        d = pool.sample(sl, x0 + t * dx, y0 + t * dy)
-        hit = hit | (d < eps)
+        raw = pool.sample(sl, x0 + t * dx, y0 + t * dy)
+        d = raw + offset
+        # Inside a wall too thin for the offset, the SDF turns back up before
+        # reaching -offset: stop there, at its middle, rather than pass through
+        # (as tools/f1tenth_sim/sim_fidelity/exact_lidar.py stops a beam in a wall).
+        hit = hit | (d < eps) | (entered & (raw > prev))
+        entered = entered | (raw < 0.0)
+        prev = raw
         # relaxed sphere tracing: a small floor on the step keeps grazing rays
         # moving; the overshoot it allows is bounded by the floor itself, and
-        # the bisection below takes most of it back
-        step = torch.maximum(d, 0.005 + 0.002 * t)
+        # the bisection below takes most of it back. Steps are sized to the
+        # cells' edge (raw), never to the offset wall beyond it, so no step
+        # jumps a thin wall; inside a wall it walks at the floor to the offset.
+        step = torch.maximum(raw, 0.005 + 0.002 * t)
         moving = ~(hit | (t >= cast_limit))
         last = torch.where(moving, step, last)
         t = torch.where(moving, t + step, t)
-    # bisect each hit between the last free point and where it stopped
+    # A trace stops within eps of the wall, which is eps / cos(incidence) short of it
+    # along the beam: 2 cm at 75 deg. Step on in eps until inside (6 steps reach the
+    # wall from 80 deg), so the bisection below has the wall between its two ends.
     lo, hi = (t - last).clamp(min=0.0), t
+    found = pool.sample(sl, x0 + t * dx, y0 + t * dy) + offset < 0.0
+    for j in range(1, probes + 1):
+        probe = t + j * eps
+        inside = pool.sample(sl, x0 + probe * dx, y0 + probe * dy) + offset < 0.0
+        new = hit & ~found & inside
+        lo = torch.where(new, probe - eps, lo)
+        hi = torch.where(new, probe, hi)
+        found = found | inside
+    # bisect each hit between the last free point and the first one inside
     for _ in range(refine):
         mid = 0.5 * (lo + hi)
-        inside = pool.sample(sl, x0 + mid * dx, y0 + mid * dy) < 0.0
+        inside = pool.sample(sl, x0 + mid * dx, y0 + mid * dy) + offset < 0.0
         hi = torch.where(hit & inside, mid, hi)
         lo = torch.where(hit & ~inside, mid, lo)
     t = torch.where(hit, hi, t)
