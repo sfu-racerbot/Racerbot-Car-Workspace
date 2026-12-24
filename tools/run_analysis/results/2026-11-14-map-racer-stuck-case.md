@@ -94,3 +94,15 @@ short of that wall, as in the 2026-11-14 table (it reaches it with the cap off: 
 **For the tech lead:** this changes when car 2 moves, so it needs a floor test before merge. Put the car about 4 cm off a
 wall along its right side with the line to its left, hold LB: it should crawl off at 0.25 m/s, steering left, and not
 stop once it is a few cm off. Steering into the wall, or something within 0.25 m ahead, must still stop it.
+
+### 2026-12-21: two of the node tests failed on car 2; the tests were wrong, not the escape
+
+On car 2 (branch `claude/car2-floor-test`, dc9541c8) `test_creep_continues_past_tier0_when_only_the_band_trips` and
+`test_past_tier0_with_creep_off_still_latches` failed: the node was in `lidar_avoidance` at 0.6 m/s or more, not in the escape.
+It was the first run of those tests, since the machine they were written on has no ROS.
+
+They built the node with its bare default `max_steering_angle`, 0.26 rad, which neither car ships (0.33 car 1, 0.42 car 2).
+In the tests' scene the swept-path band reads 1 m clear at 0.26 rad and 0.0 from 0.30 rad, so tier 1 never tripped and the
+raw-scan avoidance (tier 2) drove. The precondition test asked about 0.4 rad directly, so it passed and hid this. The
+tests now give the node each car's own calibrated limit, and the precondition uses the node's own limit. No assertion changed
+and no driving code changed.
