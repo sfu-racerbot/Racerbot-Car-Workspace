@@ -3,7 +3,7 @@
 import os
 from pathlib import Path
 
-from . import guards, hardware, identity, paths, profile
+from . import guards, hardware, identity, paths, profile, venue as venue_settings
 
 SHARED_CONFIGS = {
     'auto_map_race.yaml': 'src/pure_pursuit/config/auto_map_race.yaml',
@@ -35,9 +35,12 @@ def shared_config_path(config_name: str) -> Path:
     return repo_root() / SHARED_CONFIGS[config_name]
 
 
-def effective_config(config_name: str, node_name: str, car_id: str | None = None) -> dict:
-    """Read effective parameters using shared configs from the source tree, not the data root."""
-    return effective_values(layered(str(shared_config_path(config_name)), config_name, car_id), node_name)
+def effective_config(config_name: str, node_name: str, car_id: str | None = None, *, venue: bool = False) -> dict:
+    """Read effective parameters using shared configs from the source tree, not the data root.
+
+    ``venue`` adds today's approved venue settings, as launches do. Off here, because most callers are simulators and
+    analysis tools, which must not change with the floor a car stands on."""
+    return effective_values(layered(str(shared_config_path(config_name)), config_name, car_id, venue=venue), node_name)
 
 
 class MissingCalibrationError(RuntimeError):
@@ -77,7 +80,9 @@ def car_overlays(car_id: str) -> list[Path]:
 
 
 def layered(shared_path: str, config_name: str, car_id: str | None = None,
-            cars_dir: Path | None = None) -> list[str]:
+            cars_dir: Path | None = None, *, venue: bool = True) -> list[str]:
+    """The parameter files for a launch, later ones winning: shared, calibration, tuning and, where a person has
+    approved one, today's venue settings (venue.py). ``venue=False`` leaves the last one out."""
     car_id = car_id if car_id is not None else identity.current_car_id()
     directory = Path(cars_dir if cars_dir is not None else paths.cars_dir())
     calibration = directory / car_id / 'calibration' / config_name
@@ -95,7 +100,8 @@ def layered(shared_path: str, config_name: str, car_id: str | None = None,
         problems = guards.check_tuning_overlay(tuning, Path(shared_path), config_name)
         if problems:
             raise guards.TuningOverlayError('\n'.join(problems))
-    return [shared_path, *overlay_files(config_name, car_id, directory)]
+    today = venue_settings.overlay(config_name, car_id) if venue else []
+    return [shared_path, *overlay_files(config_name, car_id, directory), *today]
 
 
 def effective_values(paths: list[str], node_name: str | None) -> dict:

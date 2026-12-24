@@ -79,3 +79,28 @@ def test_without_time_trial_car_2_gets_none_of_it(monkeypatch, car_entry):
     nodes, _includes, ctx = _launch()
     params = _node_params(_gap_node(nodes), ctx)
     assert 'steering_gain' not in params and 'max_steering_rate' not in params
+
+
+def test_a_measured_setting_is_not_overridden_by_the_time_trial():
+    # oracle: docs/venue-tuner.md -- on a floor measured at 2.1 m/s^2 the time trial's 3.0 would slide the car.
+    assert time_trial_overrides('rb2', {'max_lateral_accel', 'max_braking_decel'}) == {
+        key: value for key, value in TIME_TRIAL.items() if key != 'max_lateral_accel'}
+    assert time_trial_overrides('rb2', set()) == TIME_TRIAL
+
+
+def test_the_launch_keeps_an_approved_venue_value_under_a_time_trial(monkeypatch, tmp_path):
+    from racerbot_car import venue
+    from test_gap_follow_launch_steering_damping import _gap_node, _launch, _node_params
+    monkeypatch.setenv('RACERBOT_CAR', 'rb2')
+    monkeypatch.setattr(venue, 'DATA_ROOT', tmp_path)
+    rows = [('gap_follow_node', key, 2.1, 'measured') for key in ('max_lateral_accel', 'adaptive_grip_ceiling')]
+    venue.approve(venue.write_draft('rb2', 'atrium', rows, {}), 'rb2', 'Sam Lee')
+    nodes, _includes, ctx = _launch(time_trial='true')
+    node = _gap_node(nodes)
+    assert 'max_lateral_accel' not in _node_params(node, ctx)       # no launch override above the file
+    assert str(venue.active_path('rb2').resolve()) in repr(_file_layers(node, ctx))
+
+
+def _file_layers(node, ctx):
+    return [str(getattr(p, 'param_file', '')) and ''.join(s.perform(ctx) for s in p.param_file)
+            for p in node._Node__parameters if not isinstance(p, dict)]

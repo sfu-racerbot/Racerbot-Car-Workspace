@@ -10,7 +10,10 @@ That is right for launches and wrong for tests: a test that selects the other ca
 was refused on the car it ran on (2026-11-01: about 100 tests on car 1 and 628 on car 2 on the
 serial, then 309 on car 2 on its RealSense).
 
-So, for every test, both point at paths that do not exist, exactly as on a development machine:
+A third fact changes what a launch loads: today's approved venue settings (racerbot_car/venue.py), a file in the
+car's data directory. A test run on a car at a venue must not pick them up.
+
+So, for every test, all three point at paths that do not exist, exactly as on a development machine:
 - in this process, `racerbot_car.identity.SERIAL_PATH` and `racerbot_car.hardware.USB_DEVICES_ROOT`
   are patched (every caller reads them at call time: identity.current_car_id, the doctor's CLI,
   sim_fidelity.calibration pass SERIAL_PATH explicitly; usb_ids_present() defaults to the root);
@@ -31,6 +34,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent
 NO_SERIAL = '/nonexistent/racerbot-test-run-has-no-jetson-serial'
 NO_USB = '/nonexistent/racerbot-test-run-has-no-usb-devices'
+NO_VENUE = '/nonexistent/racerbot-test-run-has-no-venue-settings'
 SHIM = ROOT / 'tools' / 'dev' / 'test_support' / 'hide_car_hardware'
 
 
@@ -52,7 +56,10 @@ def _no_real_car_hardware(monkeypatch):
     if identity is not None:
         monkeypatch.setattr(identity, 'SERIAL_PATH', NO_SERIAL)
         monkeypatch.setattr(hardware, 'USB_DEVICES_ROOT', Path(NO_USB))
+        from racerbot_car import venue
+        monkeypatch.setattr(venue, 'DATA_ROOT', Path(NO_VENUE))
     existing = os.environ.get('PYTHONPATH', '')
     monkeypatch.setenv('PYTHONPATH', str(SHIM) + (os.pathsep + existing if existing else ''))
     monkeypatch.setenv('RACERBOT_TEST_NO_SERIAL', NO_SERIAL)
     monkeypatch.setenv('RACERBOT_TEST_NO_USB', NO_USB)
+    monkeypatch.setenv('RACERBOT_TEST_NO_VENUE', NO_VENUE)

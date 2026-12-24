@@ -271,3 +271,19 @@ def test_record_run_records_team_code_and_names_its_nodes_by_prefix():
     assert command[command.index('--node-name') + 1] == 'auto_rosbag2_recorder'
     assert command[command.index('-o') + 1] == '/run/bag'
     assert command[-1] == '/scan'
+
+
+def test_run_metadata_keeps_a_copy_of_the_days_venue_settings(tmp_path, monkeypatch):
+    # The active file is outside the repository and goes away after the day, so a hash alone could never be read again.
+    from racerbot_car import venue
+    monkeypatch.setenv('RACERBOT_CAR', 'rb2')
+    monkeypatch.setattr(venue, 'DATA_ROOT', tmp_path / 'data')
+    rows = [('gap_follow_node', key, 2.1, 'measured') for key in ('max_lateral_accel', 'adaptive_grip_ceiling')]
+    active = venue.approve(venue.write_draft('rb2', 'atrium', rows, {}), 'rb2', 'Sam Lee')
+    meta = rm.write_run_metadata(tmp_path / 'run', {}, [])
+    assert (meta / 'venue.yaml').read_bytes() == active.read_bytes()
+    overlays = yaml.safe_load((meta / 'car.yaml').read_text())['overlays']
+    assert overlays[-1]['sha256'] == hashlib.sha256(active.read_bytes()).hexdigest()
+    venue.off('rb2')
+    again = rm.write_run_metadata(tmp_path / 'second', {}, [])
+    assert not (again / 'venue.yaml').exists()

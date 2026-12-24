@@ -43,7 +43,7 @@ def _setup(context):
     gap_share = get_package_share_directory('gap_follow')
     default_yaml = os.path.join(gap_share, 'config', 'gap_follow.yaml')
     car1_yaml = LaunchConfiguration('car1_params').perform(context) or default_yaml
-    car1_layers = layered(car1_yaml, 'gap_follow.yaml', car_id)
+    car1_layers = layered(car1_yaml, 'gap_follow.yaml', car_id, venue=False)
     offsets = ('-3.0,0.0' if LaunchConfiguration('swap_starts').perform(context).lower() == 'true'
                else '0.0,-3.0')
     bringup = IncludeLaunchDescription(
@@ -65,7 +65,7 @@ def _setup(context):
                 output='screen')
     if opponent == 'ours':
         car2_yaml = LaunchConfiguration('car2_params').perform(context) or default_yaml
-        car2 = effective_values(layered(car2_yaml, 'gap_follow.yaml', car_id), 'gap_follow_node')
+        car2 = effective_values(layered(car2_yaml, 'gap_follow.yaml', car_id, venue=False), 'gap_follow_node')
         car2.update(scan_topic='/car2/scan', odom_topic='/car2/odom',
                     drive_topic=LaunchConfiguration('drive_topic_prefix').perform(context) + '/car2/drive',
                     joy_topic='/car2/joy', intent_topic='/car2/drive_intent',
