@@ -37,7 +37,7 @@ import gap_mirror  # noqa: E402
 
 sys.path.insert(0, HERE)
 from test_gap_follow_corners_node import (  # noqa: E402
-    _corridor, _left_turn, _mirror, _raycast)
+    _corridor, _left_turn, _mirror, _raycast, _record_details)
 
 TEST_ONLY_DRIVE = ['-p', 'drive_topic:=/test_only/drive']
 PACKAGED_CONFIG = os.path.join(HERE, '..', 'config', 'gap_follow.yaml')
@@ -800,6 +800,9 @@ def test_mirror_matches_the_node_on_the_flank_creep(node, name, kwargs, creeps):
     params = gap_mirror.node_params()
     params['command_slew_max_dt'] = DT
     node.command_slew_max_dt = DT
+    # The near-wall speed answers first in these scenes since 2026-12-24; it has its
+    # own parity test below.
+    params['near_wall_speed'] = node.near_wall_speed = 0.0
     mirror = gap_mirror.GapController(params, _Lidar(scan))
     node.last_command_time = node.get_clock().now() - Duration(seconds=DT)
     for step in range(8):
@@ -820,3 +823,58 @@ def test_mirror_matches_the_node_on_the_flank_creep(node, name, kwargs, creeps):
         assert drive.speed == pytest.approx(expected_speed, abs=TOLERANCE), (
             f'{name}, tick {step}: speed')
     assert (published[-1].drive.speed > 0.0) == creeps, name
+
+
+@pytest.mark.parametrize('name, kwargs, speed, near', [
+    ('wall 4.5 cm off the side, standing', dict(wall_left=0.20), 0.0, True),
+    ('wall 3.6 cm off the side, at 0.6 m/s', dict(wall_left=0.191), 0.6, True),
+    # Fast enough, and close enough, for TTC's wider corridor to trip on the wall.
+    ('wall 4.5 cm off the side, at 1.2 m/s', dict(wall_left=0.20), 1.2, True),
+    ('the same, faster than the rule allows', dict(wall_left=0.20), 2.0, False),
+    ('wall touching the body', dict(wall_left=0.15), 0.0, False),
+    ('the only gap is toward the wall', dict(wall_left=0.20, block=(-135.0, 24.0, 0.6)), 0.0,
+     False),
+])
+def test_mirror_matches_the_node_on_the_near_wall_speed(node, name, kwargs, speed, near):
+    """docs/gap-follow.md#near-wall-speed lives in the node and in the simulator's copy."""
+    from test_gap_follow_flank_creep_node import _scan
+    joy = Joy()
+    joy.buttons = [0, 0, 0, 0, 1]
+    published = []
+    node.drive_pub.publish = published.append
+    _record_details(node)
+    details = node.recorded_details
+    scan = _scan(**kwargs)
+    params = gap_mirror.node_params()
+    params['command_slew_max_dt'] = node.command_slew_max_dt = DT
+    assert params['near_wall_speed'] == node.near_wall_speed == 1.0, 'precondition: shipped on'
+    mirror = gap_mirror.GapController(params, _Lidar(scan))
+    for step in range(8):
+        node.joy_callback(joy)
+        odom = Odometry()
+        odom.twist.twist.linear.x = speed
+        node.odom_callback(odom)
+        node.last_command_time = node.get_clock().now() - Duration(seconds=DT)
+        mirror.steering_basis = node.steering_basis
+        mirror.last_commanded_speed = node.last_commanded_speed
+        mirror.previous_target_idx = node.previous_target_idx
+        mirror.last_command_time = step - 1
+        node.scan_callback(scan)
+        expected_steering, expected_speed = mirror.command(np.asarray(scan.ranges), speed, step)
+        drive = published[-1].drive
+        assert drive.steering_angle == pytest.approx(expected_steering, abs=TOLERANCE), (
+            f'{name}, tick {step}: steering')
+        assert drive.speed == pytest.approx(expected_speed, abs=TOLERANCE), (
+            f'{name}, tick {step}: speed')
+        assert ('NEAR WALL' in details[-1]) == mirror.telemetry.get('near_wall', False), step
+    assert ('NEAR WALL' in details[-1]) == near, details[-1]
+
+
+def test_an_old_yaml_without_the_near_wall_speed_replays_with_it_off(tmp_path):
+    """The recordings made before 2026-12-24 were driven without it."""
+    lines = Path(PACKAGED_CONFIG).read_text().splitlines()
+    kept = [ln for ln in lines if not ln.lstrip().startswith('near_wall_')]
+    assert len(kept) == len(lines) - 4
+    old = tmp_path / 'gap_follow.yaml'
+    old.write_text('\n'.join(kept) + '\n')
+    assert gap_mirror.node_params(old, fill_legacy=True)['near_wall_speed'] == 0.0

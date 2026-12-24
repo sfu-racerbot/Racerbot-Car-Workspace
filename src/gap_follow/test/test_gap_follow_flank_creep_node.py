@@ -117,7 +117,11 @@ def _run(node, scan, ticks):
     return [m.drive.speed for m in published]
 
 
-CREEP = ['-p', 'flank_creep_length:=0.5']
+# These tests isolate the flank creep. Since 2026-12-24 the shipped near-wall speed
+# (docs/gap-follow.md#near-wall-speed, test_gap_follow_near_wall_node.py) answers first
+# in these scenes and allows more than a crawl, so it is switched off here.
+NEAR_WALL_OFF = ['-p', 'near_wall_speed:=0.0']
+CREEP = ['-p', 'flank_creep_length:=0.5', *NEAR_WALL_OFF]
 
 
 def test_wall_5cm_off_the_flank_with_open_road_creeps(make):
@@ -131,7 +135,7 @@ def test_wall_5cm_off_the_flank_with_open_road_creeps(make):
 def test_the_latch_is_real_with_flank_creep_off(make):
     """Precondition for the creep test: same scan, shipped config, creep off
     -> the recorded stop (swept clearance 0)."""
-    node = make(['-p', 'flank_creep_length:=0.0'])
+    node = make(['-p', 'flank_creep_length:=0.0', *NEAR_WALL_OFF])
     assert _run(node, _scan(wall_left=0.20), 20) == [0.0] * 20
 
 

@@ -530,6 +530,50 @@ def body_arc_free_distance(clean: np.ndarray, valid: np.ndarray, angles: np.ndar
     return float(travel[int(np.argmax(hit))])
 
 
+def near_wall_speed_limit(clean: np.ndarray, valid: np.ndarray, angles: np.ndarray,
+                          steerings, body_clearance: float, near_wall_speed: float,
+                          crawl_speed: float, margin: float, full_clearance: float,
+                          length: float, half_width: float, car_length: float,
+                          wheelbase: float, laser_offset_x: float,
+                          laser_offset_y: float = 0.0) -> float:
+    """The speed the car may hold beside a wall that is not in its path.
+
+    ``swept_path_clearance`` reads 0.0 for any return beside the body inside its
+    band, whether the body moves into it or not, so a wall a few cm off the
+    flank forces a crawl or a stop although the body has room. This asks what the
+    body itself meets: ``body_arc_free_distance`` with the body rectangle
+    widened by ``margin`` a side, along every arc in ``steerings``. Only if all
+    of them are clear for ``length`` does it allow anything. A return the body
+    would reach within ``length`` gives 0.0, so whatever is ahead is braked for
+    exactly as before.
+
+    The speed follows the room: ``near_wall_speed`` with ``body_clearance`` (the
+    smallest distance from the body to any return) at ``full_clearance`` or
+    more, falling linearly to ``crawl_speed`` at ``margin``.
+
+    0.0 means this rule allows nothing: it is off (``near_wall_speed`` 0),
+    something is closer to the body than ``margin``, an arc is not clear, or a
+    steering angle or the clearance is not finite. The caller takes the larger
+    of this and its own ceiling, so it can only lift a ceiling that came from
+    a wall beside the path. The contact, deadman and stale-scan stops come first.
+    """
+    steerings = tuple(steerings)
+    if not margin < full_clearance:
+        raise ValueError('margin must be below full_clearance')
+    if (near_wall_speed <= 0.0 or not steerings or not body_clearance >= margin
+            or not all(math.isfinite(s) for s in steerings)):
+        return 0.0
+    for steering in steerings:
+        if body_arc_free_distance(
+                clean, valid, angles, math.tan(steering) / wheelbase,
+                half_width + margin, car_length, wheelbase,
+                laser_offset_x, laser_offset_y, max_length=length) != math.inf:
+            return 0.0
+    slowest = min(crawl_speed, near_wall_speed)
+    room = min(1.0, max(0.0, (body_clearance - margin) / (full_clearance - margin)))
+    return slowest + room * (near_wall_speed - slowest)
+
+
 def arc_guard_steering(clean: np.ndarray, valid: np.ndarray,
                        angles: np.ndarray, desired_steering: float,
                        required_length: float, half_width: float,
