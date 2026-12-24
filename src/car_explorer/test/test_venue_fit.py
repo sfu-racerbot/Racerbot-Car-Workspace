@@ -41,6 +41,13 @@ def test_the_margin_comes_off_the_low_end_of_the_weaker_side():
     assert got['auto', 'profile_max_lateral_accel_right'] == pytest.approx(0.85 * 2.9, abs=1e-3)
 
 
+def test_the_reason_a_person_reads_names_the_side_and_the_number_it_came_from():
+    rows = venue_fit.settings(readings(left=3.6, right=3.0), dict(left=CIRCLE, right=CIRCLE), today())
+    why = {(r.node, r.key): r.why for r in rows}
+    assert why['gap_follow_node', 'max_lateral_accel'].startswith('85% of 2.90 m/s^2, the least the limit turning right')
+    assert '3.50 m/s^2' in why['auto_map_race_node', 'profile_max_lateral_accel']
+
+
 @pytest.mark.parametrize('command, extra', [(1.0, 1.0), (1.08, 1.0), (1.0, 1.1), (1.08, 1.1), (0.9, 0.9)])
 def test_the_real_car_stays_inside_the_margin_when_speed_and_steering_are_off(command, extra):
     # The driver asks for v = sqrt(limit / k). The car does v x command on a curve of k x extra.
@@ -57,12 +64,26 @@ def test_no_floor_makes_a_driver_ask_for_more_than_the_bound():
     assert got['pure', 'max_lateral_accel'] == venue.BOUNDS['pure_pursuit.yaml']['pure_pursuit_node']['max_lateral_accel'][1]
 
 
-def test_good_brakes_change_nothing_and_poor_ones_lower_every_braking_promise():
-    keys = {('gap', 'max_braking_decel'), ('pure', 'arc_braking_decel'), ('pure', 'following_brake'),
-            ('auto', 'profile_max_brake')}
+def test_good_brakes_change_nothing_and_poor_ones_lower_the_two_braking_promises():
+    keys = {('pure', 'arc_braking_decel'), ('auto', 'profile_max_brake')}
     assert not keys & set(propose(brake=9.0))
     poor = propose(brake=2.5)
     assert {poor[k] for k in keys} == {round(0.85 * 2.4, 3)}
+    # These two also do another job in the drivers, so poor brakes must not move them (venue_fit.lateness).
+    assert not {('gap', 'max_braking_decel'), ('pure', 'following_brake')} & set(poor)
+
+
+@pytest.mark.parametrize('brake', [2.2, 2.8, 3.4, 4.5])
+@pytest.mark.parametrize('driver, key, assumed, notice', [('gap', 'braking_latency_sec', 'max_braking_decel', 0.0),
+                                                          ('pure', 'following_response_sec', 'following_brake', 0.20)])
+def test_no_driver_counts_on_a_shorter_stop_than_was_measured(brake, driver, key, assumed, notice):
+    config, node = dict(gap=('gap_follow.yaml', 'gap_follow_node'), pure=('pure_pursuit.yaml', 'pure_pursuit_node'))[driver]
+    from racerbot_car.layers import effective_config
+    own = effective_config(config, node, 'rb2')
+    late = propose(brake=brake, delay=0.35).get((driver, key), own[key])
+    for v in np.arange(0.5, 5.01, 0.5):                     # up to the drivers' own top speed
+        real = v * (0.35 + notice) + v * v / (2.0 * 0.85 * (brake - 0.1))
+        assert v * late + v * v / (2.0 * own[assumed]) >= real - 0.01 * v - 1e-9
 
 
 def test_a_late_brake_raises_every_delay_and_an_early_one_changes_none():
@@ -93,9 +114,16 @@ def test_a_margin_that_leaves_no_margin_is_refused(margin):
 def test_every_proposal_from_slick_to_grippy_passes_the_launch_checks(car, tmp_path, monkeypatch):
     monkeypatch.setattr(venue, 'DATA_ROOT', tmp_path)
     for grip in (1.6, 2.5, 3.5, 4.5, 6.0):
-        for brake, delay in ((1.8, 0.5), (4.5, 0.1)):
+        for brake, delay in ((2.4, 0.4), (4.5, 0.1)):
             rows = venue_fit.settings(readings(grip, grip, brake, delay), dict(left=CIRCLE, right=CIRCLE), today(car))
             venue.write_draft(car, 'x', [(r.node, r.key, r.value, r.why) for r in rows], {})
+
+
+def test_brakes_too_poor_to_race_on_write_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(venue, 'DATA_ROOT', tmp_path)
+    rows = venue_fit.settings(readings(3.0, 3.0, 1.2, 0.5), dict(left=CIRCLE, right=CIRCLE), today())
+    with pytest.raises(venue.VenueError, match='braking_latency_sec'):
+        venue.write_draft('rb2', 'ice', [(r.node, r.key, r.value, r.why) for r in rows], {})
 
 
 # --- the measurements ------------------------------------------------------------------------------
@@ -183,5 +211,5 @@ def test_a_clean_session_writes_one_draft_and_no_driver_reads_it(tmp_path, monke
     values = {(n, k): v for n, k, v, _ in rows}
     # 85% of a little under the 3.0 the car was given, and never above 85% of it.
     assert 0.92 * 0.85 * 3.0 < values['gap_follow_node', 'max_lateral_accel'] <= 0.85 * 3.0
-    assert values['gap_follow_node', 'max_braking_decel'] <= 0.85 * 3.0
+    assert 0.8 * 0.85 * 3.0 < values['pure_pursuit_node', 'arc_braking_decel'] <= 0.85 * 3.0
     assert any('venue approve' in line for line in lines)

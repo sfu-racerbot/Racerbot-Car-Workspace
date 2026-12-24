@@ -39,14 +39,12 @@ BOUNDS = {
     'gap_follow.yaml': {'gap_follow_node': {
         'max_lateral_accel': (1.0, 4.0, 'any'),
         'adaptive_grip_ceiling': (1.0, 4.0, 'lower'),
-        'max_braking_decel': (0.8, 3.0, 'lower'),
-        'braking_latency_sec': (0.0, 0.8, 'higher')}},
+        'braking_latency_sec': (0.0, 1.0, 'higher')}},
     'pure_pursuit.yaml': {'pure_pursuit_node': {
         'max_lateral_accel': (1.0, 4.0, 'any'),
         'arc_braking_decel': (0.8, 3.0, 'lower'),
         'arc_braking_response_sec': (0.0, 0.8, 'higher'),
-        'following_brake': (0.8, 3.0, 'lower'),
-        'following_response_sec': (0.0, 1.0, 'higher'),
+        'following_response_sec': (0.0, 1.2, 'higher'),
         'delay_lqr.actuation_delay': (0.0, 0.15, 'any')}},
     'auto_map_race.yaml': {'auto_map_race_node': {
         'profile_max_lateral_accel': (1.0, 4.0, 'any'),
@@ -54,6 +52,8 @@ BOUNDS = {
         'profile_max_brake': (0.8, 3.0, 'lower'),
         'profile_speed_delay': (0.0, 0.8, 'higher')}},
 }
+# Values the tuner must know and may not change, because each has a second job in its driver (venue_fit.lateness).
+READ_ONLY = {'gap_follow_node': ('max_braking_decel',), 'pure_pursuit_node': ('following_brake',)}
 CONFIG_OF = {node: config for config, nodes in BOUNDS.items() for node in nodes}
 
 # Tests point this somewhere empty (the workspace conftest.py), so a car's active file never changes a test.
@@ -106,13 +106,13 @@ def _when(record, key):
 
 
 def current(car_id: str) -> dict:
-    """{node: {key: value}} the car uses without any venue file, for the keys a venue may set."""
+    """{node: {key: value}} the car uses without any venue file, for the keys a venue may set or must know."""
     from . import layers
     out = {}
     for config, nodes in BOUNDS.items():
         for node, keys in nodes.items():
             values = layers.effective_config(config, node, car_id)
-            out[node] = {key: values.get(key) for key in keys}
+            out[node] = {key: values.get(key) for key in (*keys, *READ_ONLY.get(node, ()))}
     return out
 
 

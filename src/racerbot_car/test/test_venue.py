@@ -18,7 +18,7 @@ NOW = datetime(2026, 12, 24, 10, 0, tzinfo=timezone.utc)
 READINGS = {'cornering_left': (3.6, 3.4, 3.9, 'm/s^2')}
 GAP, PURE, PLAN = 'gap_follow_node', 'pure_pursuit_node', 'auto_map_race_node'
 GOOD = [(GAP, 'max_lateral_accel', 2.2, 'measured'), (GAP, 'adaptive_grip_ceiling', 2.2, 'no climbing past it'),
-        (GAP, 'max_braking_decel', 2.4, 'measured'), (PURE, 'max_lateral_accel', 2.2, 'measured'),
+        (GAP, 'braking_latency_sec', 0.4, 'measured'), (PURE, 'max_lateral_accel', 2.2, 'measured'),
         (PURE, 'delay_lqr.actuation_delay', 0.06, 'measured'), (PLAN, 'profile_max_lateral_accel', 2.4, 'measured')]
 
 
@@ -169,7 +169,8 @@ def test_braking_and_delays_only_ever_get_more_careful(data, car, node, key, low
 def test_no_safety_switch_or_top_speed_can_come_from_a_venue_file(data):
     names = {key for _, key, *_ in KEYS}
     assert not {k for k in names if 'deadman' in k or 'enable' in k or 'speed' in k and key_is_speed(k)}
-    for key in ('max_speed', 'enable_deadman', 'enable_ttc', 'safety_margin', 'deadman_button'):
+    # max_braking_decel is out on purpose: it also aims gap follow's arc guard (venue_fit.lateness).
+    for key in ('max_speed', 'enable_deadman', 'enable_ttc', 'safety_margin', 'deadman_button', 'max_braking_decel'):
         assert 'not a setting a venue may change' in found([(GAP, key, 1.0, 'why')])
 
 

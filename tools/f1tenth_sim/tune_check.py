@@ -73,7 +73,9 @@ def one(job):
             cornering_left=tune_sim.true_limit(cal, car_id, 1, grip=world.left_grip),
             cornering_right=tune_sim.true_limit(cal, car_id, -1, grip=world.right_grip),
             braking=min(world.wheel_grip * G, cal.speed_loop_brake_max),
-            braking_delay=cal.speed_delay_ticks * tune_sim.DT + 1.0 / cal.speed_loop_brake_gain,
+            # The transport, the tick the command itself takes, the loop's lag, and the speed it lets the car keep.
+            braking_delay=((cal.speed_delay_ticks + 1) * tune_sim.DT + 1.0 / cal.speed_loop_brake_gain
+                           + cal.speed_loop_brake_deadband / got['braking'].value),
             wheel_over_ground=cal.odom_speed_scale)
     return out
 

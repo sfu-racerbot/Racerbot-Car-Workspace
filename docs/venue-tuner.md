@@ -40,13 +40,14 @@ Read from the code, not from the names. Two settings share a name and mean diffe
 |---|---|---|
 | `gap_follow` `max_lateral_accel`, `pure_pursuit` `max_lateral_accel` | Caps speed at √(limit ÷ curvature) of the steering it is **commanding** | 85% of the weaker side's lowest value, less what the car turns and goes beyond its commands |
 | `auto_map_race` `profile_max_lateral_accel`, `…_right` | Plans the racing line's corner speeds, left and right | 85% of that side's lowest value |
-| `gap_follow` `max_braking_decel`, `pure_pursuit` `arc_braking_decel` and `following_brake`, `auto_map_race` `profile_max_brake` | The braking the car **assumes it has** when it decides how fast it may go towards a wall or a car | 85% of the lowest value, and only ever **lower** than the car's own |
-| `gap_follow` `braking_latency_sec`, `pure_pursuit` `arc_braking_response_sec` and `following_response_sec`, `auto_map_race` `profile_speed_delay` | How late braking is assumed to bite | The measured delay (0.20 s more for following), and only ever **higher** than the car's own |
+| `pure_pursuit` `arc_braking_decel`, `auto_map_race` `profile_max_brake` | The braking the car **assumes it has** when it decides how fast it may go | 85% of the lowest value, and only ever **lower** than the car's own |
+| `gap_follow` `braking_latency_sec`, `pure_pursuit` `arc_braking_response_sec` and `following_response_sec`, `auto_map_race` `profile_speed_delay` | How late braking is assumed to bite | The measured delay (0.20 s more for following), and only ever **higher** than the car's own. For gap follow and for following a car, poor brakes add to it as well |
 | `gap_follow` `adaptive_grip_ceiling` | How far adaptive grip may raise the cornering limit while driving | Never above the measured setting |
 | `pure_pursuit` `delay_lqr.actuation_delay` | The steering delay the controller predicts through | The measured delay, if the car's own is outside its range |
 
 Left alone on purpose:
 
+- **`gap_follow` `max_braking_decel`** and **`pure_pursuit` `following_brake`** have a second job. The first also sets how far gap follow's arc guard looks, so lowering it bends the car away from tight corners: in the simulator, on slick floors, that put it into a wall on one course in 5 of 6 runs. The second is also what the car ahead is assumed to brake with. When the brakes are poorer than these assume, the tuner lengthens the delay beside them instead, so that no stop is ever assumed shorter than measured, up to 5 m/s.
 - **`pure_pursuit` `max_braking_decel`** (8.0) only shapes how fast the speed command may fall. It is not a promise about the floor.
 - **Understeer** is measured and recorded, but no driver uses it yet. `pure_pursuit`'s understeer table has never been tested in the simulator.
 - **Gap follow's near-wall speeds and clearances.** They depend on the walls, not on the floor.
@@ -55,7 +56,24 @@ Cornering settings stay between 1.0 and 4.0 m/s² whatever is measured. The boun
 
 ## How well it measures
 
-@@CHECK@@
+[`tune_check.py`](../tools/f1tenth_sim/tune_check.py), 2026-12-24: random simulated floors and cars the tuner had never seen. Grip from 0.25 to 0.70, where the club's floors measured 0.375 to 0.60. Sliding or sharp tyres, left and right up to 12% apart, wheels that can lock, other steering and braking delays, sensor noise, and gyro, wheel-speed and LiDAR timing errors.
+
+| | Car 2, 30 floors | Car 1, 16 floors |
+|---|---|---|
+| Sessions with a result | 30 | 14 |
+| Wall contact | 0 | 0 |
+| Cornering limit, each side | 4% low on average, worst 10% low to 3% high | 4% low, worst 8% low to 1% high |
+| Truth inside the cornering range | 93% | 100% |
+| Careful end of the cornering range | Never above the truth: 88 to 99.8% of it | Never above the truth: 89 to 98.7% of it |
+| Braking limit | 1% low, worst 20% low to 7% high | 5% low, worst 18% low to 3% high |
+| Braking delay | 0.01 s long, worst 0.06 s short to 0.09 s long | 0.02 s long, worst 0.05 s long |
+| Drive time | About 2 minutes | About 2 minutes |
+
+- **It reads slightly low on tyres that slide.** They go on gaining a little past the point where the tuner calls it the limit. That errs on the careful side.
+- **Car 1's two without a result** ran out of room: once on the grippiest floor, once in a stop with weak brakes. Both stopped clear of the walls and wrote nothing.
+- **When the rear lets go first, the car does spin.** On 20 more floors with tyres made that way, all 20 sessions ended with no result and no wall contact, but the car turned 20 to 150 degrees sideways before it stopped. Nothing in the readings gives that away beforehand. That is what the clear floor is for.
+
+These are simulated cars. The simulator's tyres were fitted to car 2's drives, and car 1 borrows them. Real floors have dust, seams and slopes that none of this has.
 
 ## Does it make the cars faster or safer?
 

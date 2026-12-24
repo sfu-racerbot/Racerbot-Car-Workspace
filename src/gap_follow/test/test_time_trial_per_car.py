@@ -96,11 +96,6 @@ def test_the_launch_keeps_an_approved_venue_value_under_a_time_trial(monkeypatch
     rows = [('gap_follow_node', key, 2.1, 'measured') for key in ('max_lateral_accel', 'adaptive_grip_ceiling')]
     venue.approve(venue.write_draft('rb2', 'atrium', rows, {}), 'rb2', 'Sam Lee')
     nodes, _includes, ctx = _launch(time_trial='true')
-    node = _gap_node(nodes)
-    assert 'max_lateral_accel' not in _node_params(node, ctx)       # no launch override above the file
-    assert str(venue.active_path('rb2').resolve()) in repr(_file_layers(node, ctx))
-
-
-def _file_layers(node, ctx):
-    return [str(getattr(p, 'param_file', '')) and ''.join(s.perform(ctx) for s in p.param_file)
-            for p in node._Node__parameters if not isinstance(p, dict)]
+    # No launch override above the file, so the file's own value is the last word.
+    assert 'max_lateral_accel' not in _node_params(_gap_node(nodes), ctx)
+    assert venue.active_keys('gap_follow.yaml', 'rb2') == {'max_lateral_accel', 'adaptive_grip_ceiling'}

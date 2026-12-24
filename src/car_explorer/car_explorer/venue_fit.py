@@ -18,6 +18,7 @@ import numpy as np
 MARGIN = 0.85                 # drivers may ask for this share of the measured limit
 MARGIN_MAX = 0.95
 CORNERING_MOST = 4.0          # m/s^2: no floor makes a driver ask for more (racerbot_car.venue.BOUNDS)
+TOP_SPEED = 5.0               # m/s, the drivers' max_speed
 SENSING_ALLOWANCE = 0.20      # s, what following_response_sec counts on top of the car's own braking delay
 
 
@@ -52,7 +53,7 @@ def wheel_scale(measurements):
     values = np.asarray(values, float)
     if len(values) < 2:
         return float(values[0]), 0.02
-    return float(np.mean(values)), max(0.005, float(np.std(values, ddof=1)) / math.sqrt(len(values)))
+    return float(np.mean(values)), max(0.008, float(np.std(values, ddof=1)) / math.sqrt(len(values)))
 
 
 def cornering(circle, used_scale, scale, scale_se) -> Reading:
@@ -166,6 +167,16 @@ def summarise(measurements, *, servo_gain=15.0, servo_rate=2.5) -> dict:
 
 # --- the drivers' settings -------------------------------------------------------------------
 
+def lateness(brake, assumed) -> float:
+    """Seconds of extra delay that make stopping at ``assumed`` m/s^2 as long as at ``brake``, from TOP_SPEED.
+
+    Two braking settings have a second job. gap_follow's ``max_braking_decel`` also sets how far its arc guard looks: lower
+    it, and the guard bends the car away from tight corners (in the simulator, onto a wall). ``following_brake`` is also
+    what the car ahead is assumed to brake with. So poor brakes go into the delay beside each, which only ever slows the
+    car: v * T + v^2 / (2 a) is matched at TOP_SPEED and longer than the real stop at every speed below it."""
+    return max(0.0, 0.5 * TOP_SPEED * (1.0 / brake - 1.0 / assumed))
+
+
 def settings(readings, circles, today, *, margin=MARGIN) -> list:
     """The settings to propose, given ``today``: {config: {key: value the car uses now}}.
 
@@ -206,22 +217,28 @@ def settings(readings, circles, today, *, margin=MARGIN) -> list:
 
     stop, delay = readings['braking'], readings['braking_delay']
     brake = margin * stop.low
-    limited = readings['braking_limited_by']
-    for config, node, key in (('gap_follow.yaml', 'gap_follow_node', 'max_braking_decel'),
-                              ('pure_pursuit.yaml', 'pure_pursuit_node', 'arc_braking_decel'),
-                              ('pure_pursuit.yaml', 'pure_pursuit_node', 'following_brake'),
+    why_brake = (f"{margin:.0%} of {stop.low:.2f} m/s^2, the least the hardest stop could have been (held back by the "
+                 f"{readings['braking_limited_by']})")
+    for config, node, key in (('pure_pursuit.yaml', 'pure_pursuit_node', 'arc_braking_decel'),
                               ('auto_map_race.yaml', 'auto_map_race_node', 'profile_max_brake')):
         if brake < today[config][key]:
-            add(config, node, key, brake, f'{margin:.0%} of {stop.low:.2f} m/s^2, the least the hardest stop could have '
-                                          f'been (held back by the {limited})')
-    for config, node, key, extra in (
-            ('gap_follow.yaml', 'gap_follow_node', 'braking_latency_sec', 0.0),
-            ('pure_pursuit.yaml', 'pure_pursuit_node', 'arc_braking_response_sec', 0.0),
-            ('pure_pursuit.yaml', 'pure_pursuit_node', 'following_response_sec', SENSING_ALLOWANCE),
-            ('auto_map_race.yaml', 'auto_map_race_node', 'profile_speed_delay', 0.0)):
-        if delay.value + extra > today[config][key] + 0.01:
-            more = f' plus {extra:.2f} s to notice the car ahead' if extra else ''
-            add(config, node, key, delay.value + extra, f'braking took {delay.value:.2f} s to answer here{more}')
+            add(config, node, key, brake, why_brake)
+    # (delay setting, its braking setting if that one must stay, seconds on top)
+    for config, node, key, kept, extra in (
+            ('gap_follow.yaml', 'gap_follow_node', 'braking_latency_sec', 'max_braking_decel', 0.0),
+            ('pure_pursuit.yaml', 'pure_pursuit_node', 'arc_braking_response_sec', None, 0.0),
+            ('pure_pursuit.yaml', 'pure_pursuit_node', 'following_response_sec', 'following_brake', SENSING_ALLOWANCE),
+            ('auto_map_race.yaml', 'auto_map_race_node', 'profile_speed_delay', None, 0.0)):
+        why = f'braking took {delay.value:.2f} s to answer here'
+        if extra:
+            why += f', plus {extra:.2f} s to notice the car ahead'
+        late = 0.0
+        if kept is not None:
+            late = lateness(brake, today[config][kept])
+            if late > 0.0:
+                why += (f', plus {late:.2f} s because {kept} ({today[config][kept]}) stays: the brakes give {why_brake}')
+        if delay.value + extra + late > today[config][key] + 0.01:
+            add(config, node, key, delay.value + extra + late, why)
     lag = readings['steering_delay']
     if not lag.low <= today['pure_pursuit.yaml']['delay_lqr.actuation_delay'] <= lag.high:
         add('pure_pursuit.yaml', 'pure_pursuit_node', 'delay_lqr.actuation_delay', lag.value,
