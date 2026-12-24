@@ -71,9 +71,10 @@ class CarParams:
     lidar_dropout_rate: float = 0.002
     lidar_delay_ticks: int = 1
     odom_speed_noise: float = 0.05     # fractional
-    imu_offset_x: float = 0.45         # primary IMU, front bumper (team, 2026-10-23); P0.4 measures it
-    imu_gyro_noise: float = 0.005      # ESTIMATED until P0.5
-    imu_accel_noise: float = 0.15      # ESTIMATED until P0.5 (driving vibration)
+    # These three are fixture values; from_calibration uses the car's measured ones (CarCalibration.imu_*).
+    imu_offset_x: float = 0.45         # primary IMU, ahead of the rear axle
+    imu_gyro_noise: float = 0.005
+    imu_accel_noise: float = 0.15
     imu_delay_ticks: int = 1           # ESTIMATED until P0.5
     imu_gyro_bias: float = 0.005
 
@@ -119,6 +120,7 @@ def from_calibration(car_id: str | None = None) -> CarParams:
         envelope_width=cal.width, envelope_length=cal.length, lidar_offset_x=cal.lidar_offset_x,
         lidar_noise_std=cal.lidar_noise_std, lidar_dropout_rate=cal.lidar_dropout_rate,
         lidar_delay_ticks=cal.lidar_delay_ticks, odom_speed_noise=cal.odom_speed_noise,
+        imu_offset_x=cal.imu_offset_x, imu_gyro_noise=cal.imu_gyro_noise, imu_accel_noise=cal.imu_accel_noise,
     )
 
 

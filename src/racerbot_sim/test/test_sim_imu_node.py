@@ -25,7 +25,8 @@ from std_msgs.msg import String
 from conftest import require_isolation, require_test_drive_topic
 from test_controlled_cars import INTERLOCK_OPENS_SEC, LEAK_WINDOW_SEC, RESUME_WINDOW_SEC
 from imu_bridge.convert import ORIENTATION_UNKNOWN, covariance_diag
-from racerbot_sim.sim_imu import BNO_NOISE, VESC_NOISE
+from racerbot_car.identity import current_car_id
+from racerbot_sim.sim_imu import CAR_NOISE
 
 STATUS_QOS = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
 
@@ -175,7 +176,7 @@ def test_car2_imu_reaches_only_car2(ros_context):
     assert all(primary == sensor for primary, sensor in matches)
     scan_stamps = {(m.header.stamp.sec, m.header.stamp.nanosec) for m in scans}
     assert any((m.header.stamp.sec, m.header.stamp.nanosec) in scan_stamps for m in first)
-    for messages, noise in [(bno, BNO_NOISE), (vesc, VESC_NOISE)]:
+    for messages, noise in zip((bno, vesc), CAR_NOISE[current_car_id()]):
         assert list(messages[-1].orientation_covariance) == list(ORIENTATION_UNKNOWN)
         assert list(messages[-1].angular_velocity_covariance) == covariance_diag(noise.gyro_std)
         assert list(messages[-1].linear_acceleration_covariance) == covariance_diag(noise.accel_std)

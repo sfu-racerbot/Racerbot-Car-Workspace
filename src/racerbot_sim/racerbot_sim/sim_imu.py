@@ -19,8 +19,8 @@ class ImuNoise:
     accel_std: float  # m/s^2, per axis
 
 
-# CAR 1'S NOISE, not car 2's: until car 2 records a stationary stretch with
-# its BNO085, the simulator models car 1's sensors (docs/car1-vs-car2.md).
+# CAR 1'S NOISE. Car 2 has its own below. Both are parked readings: driving shakes the
+# chip 30 to 50 times harder, which this simulator does not model (docs/sim-calibration.md).
 # Measured run 20261026-194514, bag-relative 3.5..21.3 s, after startup
 # bias in the initial stationary stretch (/odom: 890 samples, max |v| = 0 m/s).
 # Population std after axis-mean removal, averaged across the three axes.
@@ -28,6 +28,12 @@ class ImuNoise:
 # window captures the coarsely quantized gyro's stationary variation.
 BNO_NOISE = ImuNoise(0.000711560678439245, 0.0215349545010095)
 VESC_NOISE = ImuNoise(0.00134742751542012, 0.0144631247918094)
+# Car 2, same statistic: run 20261221-115015-imu-stationary (branch claude/car2-floor-test, 5eca397),
+# 120.8 s parked, 30656 BNO085 and 6043 VESC samples.
+CAR_NOISE = {
+    'rb1': (BNO_NOISE, VESC_NOISE),
+    'rb2': (ImuNoise(0.00118, 0.0316), ImuNoise(0.00132, 0.0221)),
+}
 
 
 def ideal_reading(speed, prev_speed, yaw_rate, prev_yaw_rate, dt, x_offset):

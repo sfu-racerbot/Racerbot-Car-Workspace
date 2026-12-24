@@ -53,7 +53,7 @@ def _run(job):
         w, card = load_model(Path(model_dir))
 
         def factory(plant):
-            d = referee.NeuralDriver(w, card, v_cap=v_cap)
+            d = referee.neural_factory(w, card, v_cap=v_cap)(plant)
             step, apply = d.policy.step, d.wrapper.apply
 
             def rec_step(o):
