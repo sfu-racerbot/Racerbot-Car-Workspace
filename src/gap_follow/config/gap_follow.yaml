@@ -688,6 +688,13 @@ gap_follow_node:
     # limit. 1.5 is the smallest T with >= 0.75 of wall ticks confirmed on both rb1 runs (0.763 / 0.852;
     # T=1.2: 0.650 / 0.773), tools/run_analysis/results/2026-11-13-static-confirmation-gate.md. 0 never confirms.
     opponent_follow_static_tangential_speed: 1.5  # m/s
+    # The stopped_release_sec hold is for a real car that has just stopped. Beside this car's own path, a track
+    # that is confirmed static keeps it only if it has itself travelled this far along the line of sight since it
+    # was first seen. On the path everything is held as before. On the 29 recorded gap_follow runs (2026-12-24)
+    # no piece of wall or post got past 0.69 m and every real car that was held had gone 1.7 m or more.
+    # 0 = every such track is held, as before.
+    # docs/gap-follow.md#a-stopped-car-or-a-wall
+    opponent_follow_hold_min_travel: 0.8  # m
     opponent_follow_lateral: 0.45    # m, |y| within which a car ahead is "in the path"
     opponent_relevant_lateral: 1.0   # m, |y| beyond which a moving car is ignored
     # Steering limit for starting a pass. 0.10 rad is shipped, chosen by the R4

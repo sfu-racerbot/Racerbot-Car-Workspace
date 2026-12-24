@@ -208,12 +208,15 @@ REQUIRED_PARAMS = frozenset((
     "opponent_follow_memory_sec",
     "opponent_follow_static_radial_speed",
     "opponent_follow_static_tangential_speed",
+    "opponent_follow_hold_min_travel",
     "swept_clearance_reach",
     "swept_clearance_reach_rate",
 ))
 
 
 STATIC_GATE_PARAMS = ("opponent_follow_static_radial_speed", "opponent_follow_static_tangential_speed",
+                      # travel a held static track needs (2026-12-24): 0 holds every one, as before
+                      "opponent_follow_hold_min_travel",
                       # escape-arc credit (2026-11-14): 0 is the behaviour before it existed
                       "swept_clearance_reach", "swept_clearance_reach_rate",
                       # near-wall speed (2026-12-24): 0 is the behaviour before it existed
@@ -279,6 +282,8 @@ LEGACY_VALUES = {
     # Static confirmation (2026-11-13) did not exist: 0.0 never confirms, the old behaviour.
     "opponent_follow_static_radial_speed": 0.0,
     "opponent_follow_static_tangential_speed": 0.0,
+    # The travel a held static track needs (2026-12-24) did not exist: 0 holds every one, the old behaviour.
+    "opponent_follow_hold_min_travel": 0.0,
     # The follow-cap memory (2026-10-28) did not exist: 0 is no hold, the old behaviour.
     "opponent_follow_memory_sec": 0.0,
     # The launch boost (2026-10-30) did not exist: off. Its limits are inert
