@@ -406,6 +406,24 @@ gap_follow_node:
     # A wall touching the body, or steering into it, still stops. 0 = off.
     flank_creep_length: 0.50
     flank_creep_margin: 0.02
+    # Speed beside a wall the car is not driving into. Added 2026-12-24: replaying 29 min
+    # of recorded driving, the car spent 43 s within 15 cm of a wall and was told to go
+    # under 0.6 m/s for 32 s of it, 10 s of that with at least 3 cm free all round the
+    # body and its path clear. The swept-path band reads any return beside the body as
+    # in the path, and the forward cone reads a wall the car is turning away from as
+    # ahead. With this on, when the body rectangle, near_wall_margin wider a side, meets
+    # nothing along the arc the rack is on and the arc it is asked for (1 m, or the
+    # stopping distance if longer), the car may hold up to near_wall_speed: all of it
+    # with near_wall_full_clearance of room, falling to escape_creep_speed at
+    # near_wall_margin. It only raises the two ceilings above, and only at or below
+    # near_wall_speed + 0.3 m/s. LB, contact, stale-scan and stale-odometry stops, and
+    # braking for anything in the path, are unchanged. near_wall_speed 0 = off, the
+    # behaviour before. Simulator only so far, not driven on the floor:
+    # docs/gap-follow.md#near-wall-speed.
+    near_wall_speed: 1.0             # m/s
+    near_wall_margin: 0.03           # m a side: LiDAR error plus the ~2 cm the walls are known to
+    near_wall_full_clearance: 0.10   # m, room at which the whole near_wall_speed is allowed
+    near_wall_fov_deg: 260.0         # what it looks at; car 2's LiDAR sees its own mount from 131.5 deg
 
     # --- Reverse escape (reverse_escape.py, docs/gap-follow.md#reverse-escape) ---
     # Back out of a nose-in stop: something close ahead, no forward arc clears it, the car stopped (rb2

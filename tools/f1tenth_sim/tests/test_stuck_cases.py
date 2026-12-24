@@ -33,7 +33,7 @@ def recorded_pose():
     return np.array([[x, y, math.remainder(yaw, 2 * math.pi)]])
 
 
-def drive(car, creep, seed=12345):
+def drive(car, creep, seed=12345, **overrides):
     """Gap follow from rest at the recorded pose for 3 s; (metres moved, minimum chassis clearance, contact steps)."""
     plant = eval_gap.make_plant(TRACK, seed, calibration=calibration_for_car(car), car_id=car)
     try:
@@ -46,6 +46,7 @@ def drive(car, creep, seed=12345):
         lidar.range_min = eval_gap.components_range_min(car)
         params = gap_mirror.node_params(car_id=car)
         params.update(flank_creep_length=creep, enable_opponent_awareness=False, enable_launch_boost=False)
+        params.update(overrides)
         ctrl = gap_mirror.GapController(params, lidar)
         x0, y0 = plant.truth(0)[0], plant.truth(0)[1]
         clearance = math.inf
@@ -76,8 +77,17 @@ def test_the_start_is_the_recorded_stuck_pose_beside_the_wall():
 
 @pytest.mark.parametrize('car', ['rb1', 'rb2'])
 def test_without_flank_creep_gap_follow_latches_beside_the_wall(car):
-    moved, _clearance, contact = drive(car, 0.0)
+    # The near-wall speed (2026-12-24) removes this latch too, so it is off here as on race day.
+    moved, _clearance, contact = drive(car, 0.0, near_wall_speed=0.0)
     assert moved < 0.05 and contact == 0                   # m: the race-day stop, reproduced
+
+
+@pytest.mark.parametrize('car', ['rb1', 'rb2'])
+def test_the_near_wall_speed_alone_leaves_without_contact(car):
+    assert gap_mirror.node_params(car_id=car)['near_wall_speed'] > 0.0, 'precondition: shipped on'
+    moved, clearance, contact = drive(car, 0.0)
+    assert moved > 1.0                                     # m in 3 s
+    assert contact == 0 and clearance > 0.0
 
 
 @pytest.mark.parametrize('car', ['rb1', 'rb2'])

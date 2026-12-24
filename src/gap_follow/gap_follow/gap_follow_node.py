@@ -251,6 +251,13 @@ class GapFollowNode(Node):
         # speed stage and docs/superpowers/plans/2026-11-12-post-race-speed-program.md.
         self.declare_parameter('flank_creep_length', 0.0)
         self.declare_parameter('flank_creep_margin', 0.02)
+        # Speed allowed beside a wall the body is not driving into
+        # (gap_logic.near_wall_speed_limit); 0 = off, the crawl above. See the
+        # YAML's comment.
+        self.declare_parameter('near_wall_speed', 0.0)
+        self.declare_parameter('near_wall_margin', 0.03)
+        self.declare_parameter('near_wall_full_clearance', 0.10)
+        self.declare_parameter('near_wall_fov_deg', 260.0)
         # Reverse escape (reverse_escape.py, docs/gap-follow.md#reverse-escape): back out of a nose-in stop over
         # the ground the car just drove across, slowly, a short fixed distance, straight. OFF by default.
         self.declare_parameter('enable_reverse_escape', False)
@@ -521,6 +528,12 @@ class GapFollowNode(Node):
             self.get_parameter('flank_creep_length').value)
         self.flank_creep_margin = float(
             self.get_parameter('flank_creep_margin').value)
+        self.near_wall_speed = float(self.get_parameter('near_wall_speed').value)
+        self.near_wall_margin = float(self.get_parameter('near_wall_margin').value)
+        self.near_wall_full_clearance = float(
+            self.get_parameter('near_wall_full_clearance').value)
+        self.near_wall_fov = math.radians(float(
+            self.get_parameter('near_wall_fov_deg').value))
         self.enable_cornering_anticipation = bool(
             self.get_parameter('enable_cornering_anticipation').value)
         self.anticipation_near_depth = float(
@@ -668,6 +681,22 @@ class GapFollowNode(Node):
                 and 0.0 <= self.flank_creep_margin <= 0.10):
             raise ValueError(
                 'flank_creep_margin must be finite and within [0, 0.10] m')
+        if not (math.isfinite(self.near_wall_speed)
+                and 0.0 <= self.near_wall_speed <= 2.0):
+            raise RuntimeError(
+                'near_wall_speed must be finite and within [0, 2] m/s (0 = off)')
+        if not (math.isfinite(self.near_wall_margin)
+                and 0.01 <= self.near_wall_margin <= 0.10):
+            raise RuntimeError(
+                'near_wall_margin must be finite and within [0.01, 0.10] m')
+        if not (math.isfinite(self.near_wall_full_clearance)
+                and self.near_wall_margin < self.near_wall_full_clearance <= 0.30):
+            raise RuntimeError(
+                'near_wall_full_clearance must be finite, above near_wall_margin '
+                'and at most 0.30 m')
+        if not (math.isfinite(self.near_wall_fov)
+                and math.pi - 1e-9 <= self.near_wall_fov <= math.radians(270.0) + 1e-9):
+            raise RuntimeError('near_wall_fov_deg must be finite and within [180, 270]')
         self.enable_reverse_escape = bool(self.get_parameter('enable_reverse_escape').value)
         self.reverse_rear_clearance = float(self.get_parameter('reverse_escape_rear_quarter_clearance').value)
         self.reverse_band = (float(self.get_parameter('reverse_escape_rear_band_lo_deg').value),
@@ -1294,6 +1323,54 @@ class GapFollowNode(Node):
             self.get_clock().now() - self.last_odom_time).nanoseconds / 1e9
         return age_sec < self.odom_timeout_sec
 
+    def _near_wall_length(self, speed) -> float:
+        """How far the body's path must be clear for the near-wall rule, m:
+        the stopping distance the braking ceiling assumes, at least 1 m."""
+        speed = max(speed, self.near_wall_speed)
+        return max(1.0, speed * self.braking_latency_sec
+                   + speed ** 2 / (2.0 * self.max_braking_decel)
+                   + self.forward_stop_clearance)
+
+    def _near_wall_view(self, clean, valid, scan):
+        """What the near-wall rule looks at: ranges, validity and angles over
+        near_wall_fov, and the smallest body clearance in it.
+
+        Wider than forward_fov, which ends beside the LiDAR and so does not see
+        a wall beside the rear half of the body. 260 deg ends at 130 deg a
+        side: car 2's LiDAR sees its own mount from 131.5 deg.
+        """
+        angles = scan.angle_min + np.arange(clean.size) * scan.angle_increment
+        seen = np.abs(angles) <= self.near_wall_fov / 2.0
+        angles, ranges, usable = angles[seen], clean[seen], valid[seen]
+        clearance = gap_logic.minimum_footprint_clearance(
+            ranges, usable, gap_logic.vehicle_boundary_distances(
+                angles, self.car_width, self.car_length, self.wheelbase,
+                self.laser_offset_x, self.laser_offset_y))
+        return ranges, usable, angles, clearance
+
+    def _near_wall_only(self, clean, valid, scan, speed) -> bool:
+        """Whether a TTC trip is only a wall beside the path, at near-wall speed.
+
+        TTC's corridor is ttc_path_margin wider than the body and projects
+        v*cos(angle) onto a wall the car runs parallel to, so with a wall under
+        5 cm off the body it trips at any speed above ttc_min_brake_speed. At
+        up to near_wall_speed (plus 0.3 m/s of overshoot) the trip is dropped
+        when the body's rectangle, near_wall_margin wider a side, meets nothing
+        on the rack's arc for _near_wall_length. Above that speed, or
+        with near_wall_speed 0, TTC is exactly as before.
+        """
+        if self.near_wall_speed <= 0.0 or speed > self.near_wall_speed + 0.3:
+            return False
+        ranges, usable, angles, clearance = self._near_wall_view(clean, valid, scan)
+        if not clearance >= self.near_wall_margin:
+            return False
+        return gap_logic.body_arc_free_distance(
+            ranges, usable, angles,
+            math.tan(self.steering_basis) / self.wheelbase,
+            self.car_width / 2.0 + self.near_wall_margin, self.car_length,
+            self.wheelbase, self.laser_offset_x, self.laser_offset_y,
+            max_length=self._near_wall_length(speed)) == math.inf
+
     def _effective_ttc_speed(self):
         command_age_sec = math.inf
         if self.last_command_time is not None:
@@ -1684,6 +1761,12 @@ class GapFollowNode(Node):
                     self.laser_offset_x,
                     self.laser_offset_y,
                 )
+                if (min_ttc <= self.ttc_threshold_sec
+                        and self._near_wall_only(
+                            clean, valid, scan, effective_speed)):
+                    # A wall beside the path, at near-wall speed: the body's
+                    # own rectangle meets nothing within its stopping distance.
+                    min_ttc = math.inf
                 if min_ttc <= self.ttc_threshold_sec:
                     if not directional:
                         # Flank case: hard stop, unchanged from before this
@@ -2049,6 +2132,34 @@ class GapFollowNode(Node):
                     self.max_speed,
                 ),
             )
+        # Near-wall speed (docs/gap-follow.md#near-wall-speed): the band
+        # above reads a wall beside the body as in the path, and the cone reads
+        # a wall the car is turning away from as ahead, so the car crawled
+        # wherever it ran within ~5 cm of a wall. When the body's own rectangle
+        # is clear along both arcs it may hold near_wall_speed instead, less the
+        # closer the wall. Anything the body would reach leaves the ceiling
+        # above as it is, and so does a car still going faster than this rule
+        # allows: it has to brake first. Never on an emergency or TTC tick, and
+        # like the flank creep it is not a launch.
+        near_wall = False
+        if (clearance_speed < self.near_wall_speed
+                and self._speed_basis() <= self.near_wall_speed + 0.3
+                and not (emergency_tripped or ttc_tripped)):
+            near_ranges, near_valid, near_angles, near_clearance = (
+                self._near_wall_view(clean, valid, scan))
+            near_speed = gap_logic.near_wall_speed_limit(
+                near_ranges, near_valid, near_angles,
+                (desired_steering, steering_angle), near_clearance,
+                self.near_wall_speed, self.escape_creep_speed,
+                self.near_wall_margin, self.near_wall_full_clearance,
+                self._near_wall_length(self._speed_basis()),
+                self.car_width / 2.0, self.car_length, self.wheelbase,
+                self.laser_offset_x, self.laser_offset_y)
+            if near_speed > clearance_speed:
+                clearance_speed = near_speed
+                near_wall = True
+                launching = False
+                self.launch_boost.end('near_wall')
         # Flank creep: the swept-path ceiling above is zero for any wall
         # inside its band beside the body (a return alongside gives along < 0,
         # clamped to 0), and the cone above reads clear, so a car 5 cm off a
@@ -2258,7 +2369,9 @@ class GapFollowNode(Node):
             + (f", opponent mode={self.opponent_mode}" if self.opponent_mode else "")
             + (f", static (radial residual {min(self.opponents.static_skipped):.2f}m/s): not followed"
                if self.opponents is not None and self.opponents.static_skipped and not launching else "")
-            + (f", FLANK CREEP (wall alongside, body arc clear for "
+            + (f", NEAR WALL (wall {min_clearance:.3f}m off the body, not in its path)"
+               if near_wall else
+               f", FLANK CREEP (wall alongside, body arc clear for "
                f"{self.flank_creep_length:.2f}m; crawling away)"
                if flank_creeping else
                f", CREEP (forward clearance {forward_clearance:.3f}m inside "
@@ -2293,7 +2406,8 @@ class GapFollowNode(Node):
         # cannot be mistaken for a cap.
         intent_factors = [
             schema.factor('curve cap', normal_speed),
-            schema.factor('flank creep' if flank_creeping
+            schema.factor('near-wall cap' if near_wall
+                          else 'flank creep' if flank_creeping
                           else 'creep cap' if creeping else 'clearance cap',
                           clearance_speed),
         ]
