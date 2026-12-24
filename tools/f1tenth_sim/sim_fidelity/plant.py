@@ -702,11 +702,18 @@ class FidelityPlant:
     def set_grip_scale(self, scale: float, index: int | None = None) -> None:
         """Make the floor ``scale`` times as grippy as calibrated from the next step on, for one car or all (a
         grip schedule: a mid-run change, or a slicker or grippier floor from the start). Acts on the grip model
-        that limits cornering (GripEnvelope or ProgressiveGrip); off without the grip envelope or with tyre_model."""
+        that limits cornering: GripEnvelope, ProgressiveGrip, or the peaks of a tyre_model, whose cars all share one
+        set of tyres and so one scale. Off without the grip envelope."""
         if not (math.isfinite(scale) and scale > 0.0):
             raise ValueError(f"grip scale must be finite and positive, got {scale!r}")
-        if not self.profile.grip_envelope or self._tyres is not None:
-            raise ValueError("this plant has no grip model to scale (grip_envelope off, or tyre_model set)")
+        if not self.profile.grip_envelope:
+            raise ValueError("this plant has no grip model to scale (grip_envelope off)")
+        if self._tyres is not None:
+            if index is not None and self.num_agents > 1:
+                raise ValueError("cars on a tyre_model share their tyres: scale the grip for all of them (index=None)")
+            from .tyres import make_dynamics
+            self.env.unwrapped.sim.dynamics_fn = make_dynamics(self._tyres.scaled(float(scale)))
+            return
         for i in (range(self.num_agents) if index is None else [index]):
             self.grip[i].scale = float(scale)
 

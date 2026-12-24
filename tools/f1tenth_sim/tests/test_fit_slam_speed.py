@@ -76,12 +76,13 @@ def test_gains_validate_recorded_offsets_and_consistency(tmp_path):
 
 def test_candidate_changes_only_two_scales_and_refuses_invalid():
     for car in fs.ft.DEV:
-        base = calibration_for_car(car)
+        # The speed fit predates car 2's replay fit, so it varies the plant from before it.
+        base = with_floor('before_replay_2026_12_rb2' if car == 'rb2' else None, calibration_for_car(car))
         proposed = fs.candidate(car, 1.1, 1.2)
         assert proposed.odom_speed_scale == 1.1
         assert proposed.speed_command_scale == pytest.approx(1.2 / 1.1, abs=1e-12)
         for field in fields(base):
-            if field.name not in ('odom_speed_scale', 'speed_command_scale'):
+            if field.name not in ('odom_speed_scale', 'speed_command_scale', 'floor'):
                 assert getattr(proposed, field.name) == getattr(base, field.name)
     for bad in (0, -1, np.nan, np.inf):
         with pytest.raises(ValueError, match='positive finite'):

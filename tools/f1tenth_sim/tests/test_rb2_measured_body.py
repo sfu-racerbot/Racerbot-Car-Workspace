@@ -81,7 +81,8 @@ def test_the_plant_turns_each_command_on_the_calibrated_circle(car):
     # the real axles instead would turn 11% (0.36 / 0.325) or 14% (0.36 / 0.315) faster.
     pytest.importorskip('f1tenth_gym')
     import slam_rollout as sr
-    cal = replace(calibration_for_car(car), steering_delay_ticks=0, speed_delay_ticks=0)
+    # Without car 2's fitted trim and slope, which move the circle on purpose.
+    cal = replace(calibration_for_car(car), steering_delay_ticks=0, speed_delay_ticks=0, steering_linkage=None)
     command, speed = 0.2, 0.5
     plant = sr.make_plant(cal)
     try:

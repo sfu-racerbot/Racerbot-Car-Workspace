@@ -7,6 +7,8 @@
 
 The simulator has measured **floor profiles**: named sets of numbers taken from real runs on one floor with one set of tyres. The 2026-10-30 profile laps within 1% of its validation run.
 
+**2026-12-24:** car 2's default [steers, grips and rotates like the real car much more closely](#steering-that-answers-sooner-car-2-2026-12-24), checked on 43 kept-aside drives from four days.
+
 **2026-11-06:** the [new car 2 profile](#car-2-floor-of-2026-11-06) improves held-out steering and speed replay, but still wedges on course 06a in five of six seeds. The highlights and tables below describe 2026-10-30 unless labelled otherwise.
 
 ## Highlights
@@ -36,7 +38,7 @@ python3 tools/f1tenth_sim/eval_gap.py --track course_2026_10_30_scans --floor sf
 
 **Working when:** each seed prints a line with a lap time near 20 s and no contact.
 
-`--floor` works on `eval_gap.py`, `eval_gap_multi.py`, `sweep_gap.py`, `sweep2.py` and `trace_gap.py`. Without it you get the selected car's default calibration. Since the November measurement check below, rb2's default includes measured speed scales; rb1's remains unchanged.
+`--floor` works on `eval_gap.py`, `eval_gap_multi.py`, `sweep_gap.py`, `sweep2.py` and `trace_gap.py`. Without it you get the selected car's default calibration. Car 2's default includes its measured speed scales (November) and its [replay fit](#steering-that-answers-sooner-car-2-2026-12-24) (December); car 1's has neither.
 
 Use the floor profile with the track it was measured on, `course_2026_10_30_scans`. Its grip belongs to that floor. On another track it describes a car on the wrong floor.
 
@@ -302,7 +304,7 @@ The existing saturating tyre model was fitted separately per car, inspired by [O
 | rb1 | 5.153505 / 4.713262 | .398151 / .689094 | 1.537130 | 4 s position mean improves 1.323→1.276 m, but median worsens .900→1.156 m: rejected |
 | rb2 | 4.333613 / 5.882537 | .529682 / .583683 | 1.672428 | November 4 s yaw .322→.325, slip 5.104→5.393°, position .950→1.228 m: rejected |
 
-Acceptance required improved yaw, slip and position means at both 2 and 4 seconds, no worse medians, and speed no more than .02 m/s worse. Adding the external grip clamp or ProgressiveGrip worsened development loss for both cars. Neither fitted tyre model became a default. Full results: [tyre report](../tools/f1tenth_sim/SLAM_TYRE_FIT.md).
+Acceptance required improved yaw, slip and position means at both 2 and 4 seconds, no worse medians, and speed no more than .02 m/s worse. Adding the external grip clamp or ProgressiveGrip worsened development loss for both cars. Neither fitted tyre model became a default. In December the same kind of tyre passed once the steering lag was fitted with it: [Do the tyres need to slide?](#do-the-tyres-need-to-slide). Full results: [tyre report](../tools/f1tenth_sim/SLAM_TYRE_FIT.md).
 
 ### Speed scale: rb2 accepted, rb1 rejected
 
@@ -410,6 +412,8 @@ Before anyone uses it: set it per car, keep impact stop off, and repeat the bump
 
 ## Turning at speed (December 2026)
 
+> **Answered on 2026-12-24.** The gap below was mostly steering lag, tyre stiffness and the way the samples were picked, not sliding: see [Steering that answers sooner](#steering-that-answers-sooner-car-2-2026-12-24). This section is the record of what was tried first, on the defaults of that day.
+
 **The short version:** on the club's own drives the simulator already turns like car 2 in hard corners. The 0.21 rad/s gap reported above comes from drives by other teams' code, where the real car slid. The simulator cannot slide, and no single number fixes that. Nothing in the defaults changed.
 
 **What was checked, 2026-12-19.** `slam_rollout.py` on the ten November 11 rb2 drives above, 4-second windows, current `main` defaults. "Hard corners" are samples with |a_y| ≥ 3 m/s². Negative yaw bias means the simulator turns less than the car.
@@ -456,6 +460,93 @@ Ford Fiesta ST Rally VXL, model 74276-4, from [Traxxas's product page](https://t
 | Drivetrain | shaft-driven 4WD, sealed bevel differentials | |
 
 Traxxas publishes no centre of gravity height, yaw inertia or tyre stiffness. The estimates in the table of candidates are: centre of gravity, the stock 2.77 kg at about 45 mm, the 0.37 kg 3S battery at 35 mm and 0.82 kg of electronics at about 110 mm, giving 0.058 m (0.05 to 0.07 m); yaw inertia, wheels at the corners, the chassis and electronics as slabs, giving 0.0565 kg m² (the default, stock Gym scaled by mass, is 0.0498). The servo's 6.16 rad/s at the output, over a wheel-to-servo ratio of about 0.76 (0.957 rad of wheel travel over 0.8 servo units), gives about 4.7 rad/s at the wheels unloaded.
+
+## Steering that answers sooner (car 2, 2026-12-24)
+
+**The short version:** replayed against real drives, simulated car 2 now ends up 17 to 41% closer to where the real car went after four seconds, on 43 drives from four days that were kept out of the fit. The old simulator turned too late, and its tyres were too soft with too high a limit. Fitting both together did it. Tyres that can slide added nothing measurable on top. The new numbers are car 2's default. Car 1 is unchanged. Nothing has run on a car.
+
+**What was fitted.** `tools/f1tenth_sim/fit_replay.py` drives recorded commands through the simulated car and compares yaw rate, body slip and end position with [SLAM](glossary.md#slam). It fits six November 11 drives by our own and other teams' code, race stretches only. `replay_fast.py` does the same arithmetic as `slam_rollout.py` in compiled code, so a fit takes minutes; a test holds the two to the same numbers. Weight, balance and wheelbase are measured and were not fitted.
+
+### What belongs to the car, and what to the floor
+
+| Number | Before | Now | Plausible range | Belongs to |
+|---|---:|---:|---|---|
+| Steering command delay | 3 ticks (75 ms) | **1 tick (25 ms)** | 0 to 2 ticks | car |
+| Steering servo gain | 15 /s | **25.9 /s** | 15 to 32 | car |
+| Steering rate limit | 3.2 rad/s | **2.45 rad/s** | 1.8 to 2.8 | car |
+| Steering trim, left of command | 0 | **0.0080 rad** | 0.004 to 0.013 | car |
+| Yaw inertia (effective) | 0.0498 kg m² | **0.119 kg m²** | 0.085 to 0.125 | car |
+| Friction | 0.55 | **0.477** | 0.375 to 0.60 | floor and tyres |
+| Front tyre force per radian, per unit load | 2.59 | **4.41** | 3.3 to 4.6 | floor and tyres |
+| Rear tyre force per radian, per unit load | 3.00 | **7.32** | 5.0 to 8.2 | floor and tyres |
+| Braking's share of cornering grip | 1.0 | **0.135** | 0 to 0.4 | floor and tyres |
+
+In code these are `RB2_REPLAY_CAR`, `RB2_REPLAY_FLOOR`, `PLAUSIBLE_CAR` and `PLAUSIBLE_FLOOR` in `sim_fidelity/calibration.py`. **On a new floor, change only the floor numbers**: `--friction` is the first one to try. The steering numbers came out the same on all four days, and the rate limit and trim agree with the floor profiles' own earlier measurements (2.5 rad/s; 0.006 to 0.012 rad).
+
+The ranges are for testing and training against more than one plausible world: 5 to 95% over resampled drives, widened to the best value on each day.
+
+**Command to turning, all together:** the simulated car's yaw rate followed a gentle 1 Hz steering wave 183 ms late before, and 117 ms late now. The [dataset examples](dataset-examples.md) measured 137 to 149 ms on car 2, message transport included.
+
+### Did it hold up on drives it never saw?
+
+The model was chosen on the fit drives, frozen, then judged once. The rule is this page's usual one: yaw, slip and position improve at 2 and 4 seconds with no median worse, and speed no worse than 0.02 m/s, on every set separately. **All four sets passed.** Mean errors:
+
+| Kept-aside drives | Drives | 4 s windows | Position after 4 s, m | Yaw rate, rad/s | Body slip, rad | Yaw rate against the gyro, 2 s |
+|---|---:|---:|---|---|---|---|
+| race day, other runs | 7 | 136 | 1.04 → **0.61** (-41%) | 0.326 → **0.209** | 0.094 → **0.082** | 0.295 → **0.152** |
+| October 30 | 5 | 113 | 0.98 → **0.60** (-39%) | 0.257 → **0.179** | 0.055 → **0.049** | 0.276 → **0.170** |
+| November 9 | 19 | 297 | 1.39 → **0.86** (-38%) | 0.240 → **0.157** | 0.054 → **0.042** | 0.246 → **0.153** |
+| November 6 | 12 | 138 | 0.84 → **0.70** (-17%) | 0.188 → **0.139** | 0.058 → **0.053** | 0.195 → **0.132** |
+
+The last column is a check no fit used: the motor controller's own gyro instead of SLAM. The November 6 and 9 drives had never been scored before. Most of the other two sets had been, against earlier candidates.
+
+On single drives checked in the full Gym plant, the new default also beats the November 11 and November 6 floor profiles on their own days (4 s position 0.40 against 1.10 m on `20261111-142036`). The October 30 profile is still a little closer on October 30.
+
+### Do the tyres need to slide?
+
+Not once the steering is right. Models were compared by refitting without one drive at a time and scoring the drive left out (lower is better; the old default scores 0.867 on the same drives):
+
+| Model | Fit | Left-out drive |
+|---|---:|---:|
+| Steering numbers only | 0.735 | 0.756 |
+| Friction clamp and stiffness only | 0.746 | 0.770 |
+| Sliding tyres only | 0.742 | 0.754 |
+| ... and yaw inertia, braking's share | 0.717 | 0.727 |
+| ... and steering delay, trim, slope | 0.626 | 0.667 |
+| ... and servo gain and rate (`--floor sliding_2026_12_rb2`) | 0.608 | 0.660 |
+| **Friction clamp with the same steering numbers (the default)** | 0.620 | **0.660** |
+
+Steering alone and tyres alone each get about half of the improvement, and it takes both to get all of it. With the steering right, both tyre models replay equally well, so the simpler one is the default. The sliding one also passes all four sets. Use it to see whether a driver survives a car that can let go: `--floor sliding_2026_12_rb2`, with the grip scale working on it as on any floor. Refitting grip alone on our own three drives failed two of the four sets.
+
+### How much does grip vary?
+
+- **By day:** the best friction was 0.40 on October 30, 0.425 on November 6, and 0.475 on November 9 and 11.
+- **By how hard the car was driven:** more than by day. Drives with plenty of hard cornering ask for 0.45 to 0.55 on every day. Gentle drives ask for 0.35 to 0.45, because real tyres give way gradually and a single number cannot. **So measure a floor's grip near the limit. Gentle laps read too low.**
+- **From few drives:** risky. Refitting friction on half of October 30's five drives made the other half much worse.
+
+### The 0.21 rad/s gap, explained
+
+[Turning at speed](#turning-at-speed-december-2026) put it down to sliding. Much of it is how "hard corner" samples are picked: by SLAM's own yaw rate, which favours moments where SLAM reads high. On those samples the gyro reads 0.02 to 0.10 rad/s lower than SLAM.
+
+Picked evenly instead (|a_y| ≥ 3 m/s² on the average of gyro and simulator) and scored against the gyro, the old simulator did not turn too little in hard corners. It turned **too much**, by 0.03 to 0.19 rad/s. The new one is within 0.03 on race day and November 9, and still turns 0.07 too much on November 6 and 0.11 on October 30, the two days with the least grip.
+
+### Limits
+
+- **Yaw inertia is an effective number.** A flat slab of this car is 0.105 kg m², and the parts estimate below is 0.0565. The fit wants more on every day, so it is probably also covering tyre lag the model leaves out. Hanging the car on two strings and timing its twist would settle it.
+- **Car 1:** the same numbers made its replays worse, so it keeps its own. It has four usable drives, too few for this fit.
+- **Older floor profiles are unchanged.** `with_floor` puts the previous car underneath them, because that is what they were scored on. `--floor before_replay_2026_12_rb2` is the previous default.
+- **No car 2 drive recorded so far is untouched any more.** Judge the next fit on new recordings.
+- The trim holds until someone re-centres the steering horn.
+
+**Reproduce it** (locate every run first, [the three stages](#run-the-three-stages)):
+
+```bash
+python3 tools/f1tenth_sim/fit_replay.py --loc "$OUT/loc" fit --model clamp --out clamp.json   # about 7 min on 4 cores
+python3 tools/f1tenth_sim/fit_replay.py --loc "$OUT/loc" leave-one-out clamp.json
+python3 tools/f1tenth_sim/fit_replay.py --loc "$OUT/loc" judge clamp.json
+```
+
+Every number, per drive: [replay_fit_2026_12.json](../tools/f1tenth_sim/replay_fit_2026_12.json).
 
 ## What it cannot reproduce
 

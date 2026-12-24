@@ -1,5 +1,8 @@
 # Recorded-driving tyre fit
 
+> **2026-12-24:** `fit_replay.py` replaces this for car 2. It fits the steering lag together with the tyres, on faster
+> replays, and passed: [Steering that answers sooner](../../docs/sim-calibration.md#steering-that-answers-sooner-car-2-2026-12-24).
+
 `fit_slam_tyres.py` fits the existing saturating Gym single-track tyre model
 against trusted `slam_motion.py` tracks using `slam_rollout.py`. This follows
 the recorded-driving motivation of [On-Track SysID](https://arxiv.org/abs/2411.17508),
