@@ -790,7 +790,11 @@ class GapFollowNode(Node):
         defaults = opponent_tracking.OpponentParams()
         for name in opponent_tracking.OpponentParams.__dataclass_fields__:
             self.declare_parameter(f'opponent_{name}', getattr(defaults, name))
-        self.enable_opponent_awareness = bool(
+        # One car against the clock (time_trial:=true): no other car is on the track, whatever the config
+        # layers or the launch line said about awareness.
+        self.declare_parameter('time_trial', False)
+        self.time_trial = bool(self.get_parameter('time_trial').value)
+        self.enable_opponent_awareness = not self.time_trial and bool(
             self.get_parameter('enable_opponent_awareness').value)
         self.opponents = None
         if self.enable_opponent_awareness:
@@ -970,6 +974,7 @@ class GapFollowNode(Node):
             f"gap_follow_node ready: scan='{self.scan_topic}' -> drive='{self.drive_topic}', "
             f"speed={self.min_speed:.2f}-{self.max_speed:.2f}m/s, "
             f"deadman {'ENABLED (LB must be held)' if self.enable_deadman else 'DISABLED'}, "
+            f"{'TIME TRIAL: no other cars assumed, ' if self.time_trial else ''}"
             f"decision logs every {self.decision_log_period_sec:.1f}s "
             "(plus immediate state changes).")
 

@@ -169,7 +169,7 @@ def generate_launch_description(imu_probe=None):
                          'enable_imu_impact_stop': impact,
                          'enable_launch_boost': boost},
                         speed,
-                        time_trial_overrides(car_id) if time_trial else {},
+                        {**time_trial_overrides(car_id), 'time_trial': True} if time_trial else {},
                         {'odom_topic': FUSED_ODOM} if fused else {}],
         )]
         if damping or grip or fused or understeer or traction or impact:

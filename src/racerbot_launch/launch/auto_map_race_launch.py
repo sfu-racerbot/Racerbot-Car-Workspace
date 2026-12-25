@@ -11,6 +11,7 @@ from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from pure_pursuit import time_trial
 from racerbot_car.layers import effective_values, layered, launch_car_id
 from racerbot_car.paths import data_dir
 
@@ -21,6 +22,11 @@ def generate_launch_description():
         'opponent_awareness', default_value='false',
         description='Mapping is one car; opponent awareness is for racing. '
                     'Set true to enable it while mapping.')
+    time_trial_arg = DeclareLaunchArgument(
+        'time_trial', default_value='false',
+        description='true: one car against the clock. Turns off everything that assumes another car, '
+                    'mapping and racing, whatever opponent_awareness says. It still brakes for anything '
+                    'in its path. Never with another car on the track.')
     include_bringup_arg = DeclareLaunchArgument(
         'include_bringup', default_value='true',
         description=(
@@ -99,6 +105,7 @@ def generate_launch_description():
         enabled = LaunchConfiguration('opponent_awareness').perform(context).lower()
         if enabled not in ('true', 'false'):
             raise RuntimeError(f"opponent_awareness:={enabled!r}: use true or false")
+        solo = bool(time_trial.overrides(LaunchConfiguration('time_trial').perform(context)))
         # Empty speed arguments mean "no cap" and produce no overrides at
         # all -- gap_follow maps at its own tuned speeds. The 2026-08-19
         # run is why that is the default: a forced max_speed of 1.0 was
@@ -122,29 +129,32 @@ def generate_launch_description():
             executable='gap_follow_node',
             name='gap_follow_node',
             output='screen',
-            parameters=[*gap_layers, {'enable_opponent_awareness': enabled == 'true',
+            parameters=[*gap_layers, {'enable_opponent_awareness': enabled == 'true' and not solo, 'time_trial': solo,
                          # one car, mapping: no race start (docs/gap-follow.md#launch-boost)
                          'enable_launch_boost': False}, dict(
                 {'drive_topic': '/auto_map/drive'}, **speeds)],
         )]
 
-    racing_controller = Node(
-        package='pure_pursuit',
-        executable='pure_pursuit_node',
-        name='pure_pursuit_node',
-        output='screen',
-        parameters=[*pure_layers, {
-            'waypoints_file': '',
-            'wait_for_waypoints': True,
-            'pose_topic': '/slam_pose',
-            # /slam_pose is already the rear axle: auto_map_race_node
-            # publishes SLAM's map->base_link, and converts the particle
-            # filter's LiDAR pose to base_link before republishing it here.
-            'pose_frame': 'base_link',
-            'drive_topic': '/auto_race/drive',
-            'opponent_detection_mode': 'map',
-        }],
-    )
+    def racing_controller(context):
+        return [Node(
+            package='pure_pursuit',
+            executable='pure_pursuit_node',
+            name='pure_pursuit_node',
+            output='screen',
+            parameters=[*pure_layers, {
+                'waypoints_file': '',
+                'wait_for_waypoints': True,
+                'pose_topic': '/slam_pose',
+                # /slam_pose is already the rear axle: auto_map_race_node
+                # publishes SLAM's map->base_link, and converts the particle
+                # filter's LiDAR pose to base_link before republishing it here.
+                'pose_frame': 'base_link',
+                'drive_topic': '/auto_race/drive',
+                'opponent_detection_mode': 'map',
+                **time_trial.overrides(LaunchConfiguration('time_trial').perform(context)),
+            }],
+        )]
+
     def supervisor(context):
         return [Node(
             package='pure_pursuit',
@@ -160,6 +170,7 @@ def generate_launch_description():
 
     return LaunchDescription([
         opponent_arg,
+        time_trial_arg,
         include_bringup_arg,
         mapping_max_speed_arg,
         mapping_min_speed_arg,
@@ -172,6 +183,6 @@ def generate_launch_description():
         diagnostics,
         slam,
         OpaqueFunction(function=mapping_controller),
-        racing_controller,
+        OpaqueFunction(function=racing_controller),
         OpaqueFunction(function=supervisor),
     ])

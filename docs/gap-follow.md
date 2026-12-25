@@ -1565,7 +1565,7 @@ This section describes car 2's course and car 2's runs on 2026-10-30, plus the d
 
 **No car adds to the time trial today.** Car 2's `steering_gain` 0.8 and `max_steering_rate` 4.0 (2026-11-14) were faster on their own simulator suite but were reverted on 2026-11-15: on the race-day floor they made contact on three courses where the shared values do not, and stalled on two more (`tools/f1tenth_sim/floor_matrix.py`; `tools/run_analysis/results/2026-11-14-gap-follow-pace.md`, update 2026-11-15). The per-car table `gap_follow/launch_speed.py` `TIME_TRIAL_BY_CAR` remains, and the time trial always keeps opponent awareness off.
 
-**Never use `time_trial:=true` with another car on the track.** It turns [opponent awareness](#several-cars-at-once) off, and its aim did much worse with two cars in the simulator: 0 of 12 runs finished on `room_2026_07_27`, with wall contacts.
+**Never use `time_trial:=true` with another car on the track.** It turns [opponent awareness](#several-cars-at-once) off, and the node keeps it off whatever its parameters say. Its aim did much worse with two cars in the simulator: 0 of 12 runs finished on `room_2026_07_27`, with wall contacts.
 
 ### What was wrong
 
