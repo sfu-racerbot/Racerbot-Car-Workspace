@@ -40,13 +40,11 @@ class TrainConfig:
     batch: int = 6144
     lr: float = 3e-4
     lr_least: float = 3e-5                      # in the race stage the rate follows how far each update moves the driver
-    gamma: float = 0.99
-    lam: float = 0.95
+    gamma: float = 0.995                        # looks about 5 s ahead
+    lam: float = 0.98                           # a corner taken too fast shows 1 to 2 s later
     clip: float = 0.2
     entropy: float = 0.002
     target_kl: float = 0.02
-    most_blame: float = 4.0                     # standard deviations: how much one tick can count. A touch is rare and costs a lot, and the
-                                                # few ticks before one would otherwise outvote everything else
     cars_loss: float = 0.05
     past_selves: int = 0                        # older copies of the network kept as opponents (world seats PAST), race stage
     past_every: float = 2e7                     # steps between copies
@@ -183,7 +181,7 @@ class Trainer:
             ret = adv + v
             self.scale = 0.99 * self.scale + 0.01 * ret.std().clamp(min=1.0) if self.step > T * cfg.envs else ret.std().clamp(min=1.0)
             ret = (ret / self.scale).flatten()
-            adv = ((adv - adv.mean()) / (adv.std() + 1e-6)).clamp(-cfg.most_blame, cfg.most_blame).flatten()
+            adv = ((adv - adv.mean()) / (adv.std() + 1e-6)).flatten()        # never clipped: that makes a touch cheap, and it then drives into walls
         flat = {k: data[k].flatten(0, 1) for k in ('raw', 'logp', 'priv', 'teach', 'cars')}
         follow = self.step <= self.follow_steps
         for group in self.opt.param_groups:

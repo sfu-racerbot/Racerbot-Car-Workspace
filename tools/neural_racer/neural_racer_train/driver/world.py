@@ -635,7 +635,7 @@ class World:
                 'depth': enc(self.picture) * every(flags['depth']).unsqueeze(-1),
                 'colour': torch.zeros(E, C, inputs.COLOUR_DIM, device=self.device)}
 
-    PRIVILEGED = 24 * 7 + 17 + 3 * 7
+    PRIVILEGED = 24 * 7 + 19 + 3 * 7
 
     def privileged(self, share: float = 0.0):
         """The truth, for the critic: car 0 only, (E, PRIVILEGED)."""
@@ -646,7 +646,7 @@ class World:
         me = torch.stack([self.x[:, 0, 3] / 5, self.x[:, 0, 5] / 3, self.x[:, 0, 6], self.x[:, 0, 2] / 0.42, self.cmd[:, 0, 0] / 0.42,
                           self.cmd[:, 0, 1] / 5, self.v_cap / 5, self.p.mu, self.p.speed_loop_brake_max / 5,
                           self.p.steer_delay_ticks / 5, self.p.speed_delay_ticks / 5, self.steer_limit / 0.42,
-                          self.alone.float(), torch.full((E,), share, device=self.device), *self._attitude(1)[0][:, 0].unbind(-1),
+                          self.alone.float(), self._flag('line').float(), self._flag('map_scan').float(), torch.full((E,), share, device=self.device), *self._attitude(1)[0][:, 0].unbind(-1),
                           self.land.load[:, 0].mean(-1)], -1)
         others = torch.zeros(E, 3, 7, device=self.device)
         for k in range(1, min(self.C, 4)):
