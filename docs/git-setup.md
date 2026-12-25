@@ -255,13 +255,15 @@ git clone --recurse-submodules https://github.com/sfu-racerbot/Racerbot-Car-1-Wo
 
 **Working when:** `src/particle_filter/` and the other submodule directories contain files, not just empty folders.
 
-**Forgot `--recurse-submodules`?** Or does your clone predate a submodule being added? The submodule paths — `racerbot_a/`, `racerbot_b/`, `particle_filter/`, `range_libc/`, `racerbot_wiimote/`, `transport_drivers/`, `web_dashboards/` — will exist but be empty. Fix it with:
+**Forgot `--recurse-submodules`?** Or does your clone predate a submodule being added? The submodule paths — `racerbot_a/`, `racerbot_b/`, `particle_filter/`, `range_libc/`, `racerbot_wiimote/`, `realsense-ros/`, `transport_drivers/`, `web_dashboards/` — will exist but be empty. Fix it with:
 
 ```bash
 git submodule update --init --recursive
 ```
 
 `f1tenth_system` needs no such step. It's a plain part of the repo and arrives with a normal clone — which is the upside of vendoring.
+
+> **Don't add `--remote`.** `git submodule update --remote` ignores the commits this repo has tested and moves every submodule to the newest upstream one. On 2026-12-21 four of car 2's submodules were at the newest upstream commit, and the camera driver no longer built: [realsense-camera.md](realsense-camera.md#if-the-camera-driver-wont-build-or-start).
 
 ---
 
@@ -302,6 +304,7 @@ So before any dependency bump — or if a `rosdep` or build error looks upstream
 | `particle_filter` | https://github.com/f1tenth/particle_filter |
 | `range_libc` | https://github.com/f1tenth/range_libc |
 | `transport_drivers` | https://github.com/ros-drivers/transport_drivers |
+| `realsense-ros` (has Jazzy support; check it against the apt library first, see [realsense-camera.md](realsense-camera.md#if-the-camera-driver-wont-build-or-start)) | https://github.com/realsenseai/realsense-ros |
 | `f1tenth_system` (vendored, no longer linked) | https://github.com/f1tenth/f1tenth_system |
 
 ### Updating an actual submodule
