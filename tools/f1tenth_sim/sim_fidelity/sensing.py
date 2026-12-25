@@ -250,14 +250,15 @@ class TiltImu:
 
     * white noise per sample, the calibration's ``imu_gyro_noise`` and ``imu_accel_noise``, on every axis;
     * a wandering tilt of the readings (``wander``, time constant ``wander_s``): the estimator's error on a level floor was
-      1.4 to 1.8 deg (one standard deviation) nose up and 2.2 to 3.6 deg sideways, fading over about half a second;
+      1.4 to 1.8 deg (one standard deviation) nose up and, once the body's lean in corners is taken out, 1.0 to 2.5 deg
+      sideways, fading over about half a second;
     * a steady offset for the run (``offset``): it moved by 1 to 3 deg between standing and driving.
 
     Samples come at ``rate_hz`` and are handed over with the tick they fall in.
     """
 
     def __init__(self, plant, index: int = 0, seed: int = 0, rate_hz: float = 200.0,
-                 wander=(math.radians(1.5), math.radians(2.8)), wander_s: float = 0.45, offset: float = math.radians(1.5)):
+                 wander=(math.radians(1.5), math.radians(1.7)), wander_s: float = 0.45, offset: float = math.radians(1.5)):
         self.plant, self.index = plant, index
         self.rng = np.random.default_rng([seed, 59])
         self.period = 1.0 / rate_hz
@@ -276,7 +277,7 @@ class TiltImu:
         """[(t, acc, gyro)] since the last call, up to ``now``: the plant's motion over the last tick, evenly spread."""
         car = self.plant.terrain_cars[self.index]
         truth = self.plant.truth(self.index)
-        attitude = np.array([car.nose_up, car.left_up])
+        attitude = np.array([car.nose_up, car.left_up + car.lean])
         if self._last is None:
             self._last, self._attitude = now, attitude
             nose, left = attitude

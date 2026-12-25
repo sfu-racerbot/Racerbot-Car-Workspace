@@ -222,7 +222,7 @@ class BatchedRaceSim:
     def _sensor(self, forward, up):
         """(position, body-to-map rotation) of a point `forward` of the rear axle and `up` off the ground, (E, C, ...)."""
         x, y, yaw = self._rear_axle()
-        R = terrain_mod.rotation(yaw, self.land.nose_up(self.p.wheelbase.view(-1, 1)), self.land.left_up)
+        R = terrain_mod.rotation(yaw, self.land.nose_up(self.p.wheelbase.view(-1, 1)), self.land.left_up + self.land.lean)
         offset = torch.stack([forward.expand_as(x), torch.zeros_like(x), up.expand_as(x)], -1)
         return torch.stack([x, y, self.land.axles[..., 1]], -1) + (R * offset.unsqueeze(-2)).sum(-1), R
 
@@ -424,8 +424,10 @@ class BatchedRaceSim:
         xy = before[..., :2] + (after[..., :2] - before[..., :2]) * shrink.unsqueeze(-1)
         x = torch.stack([xy[..., 0], xy[..., 1], after[..., 2], v2, after[..., 4], after[..., 5], beta2], -1)
         back = pc.lr * shrink
+        (u0, w0), (u1, w1) = ((q[..., 3] * torch.cos(q[..., 6]), q[..., 3] * torch.sin(q[..., 6])) for q in (before, x))
+        cornering = (w1 - w0) / INTEGRATOR_DT + x[..., 5] * (u0 + u1) / 2
         land.ride(self.pool.ramps[self.slot], x[..., 0] - back * torch.cos(x[..., 4]), x[..., 1] - back * torch.sin(x[..., 4]),
-                  x[..., 4], pc.wheelbase, INTEGRATOR_DT)
+                  x[..., 4], pc.wheelbase, cornering, INTEGRATOR_DT)
         return x, u, loaded
 
     def step(self, actions):
@@ -463,8 +465,8 @@ class BatchedRaceSim:
             if self.land is not None:      # the IMU also feels the slope, and turns with the car
                 nose = self.land.nose_up(self.p.wheelbase.view(-1, 1))
                 ax = ax + (self.x[..., 3] - before[..., 3]) / INTEGRATOR_DT - f[..., 3] + G_SLOPE * torch.sin(nose)
-                ay = ay + G_SLOPE * torch.cos(nose) * torch.sin(self.land.left_up)
-                gz = gz * torch.cos(nose) * torch.cos(self.land.left_up)
+                ay = ay + G_SLOPE * torch.cos(nose) * torch.sin(self.land.left_up + self.land.lean)
+                gz = gz * torch.cos(nose) * torch.cos(self.land.left_up + self.land.lean)
             noise = torch.randn(E, C, 3, generator=self.gen, device=self.device)
             sample = torch.stack([
                 gz + self.gyro_bias + noise[..., 0] * self.p.imu_gyro_noise.view(-1, 1),

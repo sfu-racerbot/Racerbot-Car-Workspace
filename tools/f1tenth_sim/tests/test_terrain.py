@@ -300,6 +300,41 @@ def test_a_car_in_the_air_does_not_turn(plant):
     assert abs(p.truth(0)[4] - yaw) > math.radians(8)
 
 
+def test_the_body_leans_out_of_a_corner_and_takes_the_lidar_with_it(plant):
+    """A steady turn at v and w: v w m/s^2 of cornering leans the body 1 degree for each, either way. Leaning 5.5
+    degrees, as recorded in the hardest turns, inside beams clear a 20 cm wall from 0.93 m on that the level car sees."""
+    def turn(side, speed, **config):
+        p = plant(T.Terrain((), T.TerrainConfig(**config)))
+        p.reset(np.array([[-3.0, Y - 0.3 * side, 0.0]]), speeds=[speed])
+        for _ in range(9):
+            p.step([(0.32 * side, speed)])
+        x = p.truth(0)
+        return p, x[3] * x[5]
+    for side in (1, -1):
+        p, cornering = turn(side, 1.5)
+        car = p.terrain_cars[0]
+        assert 1.2 < side * cornering < 5.0
+        assert math.degrees(car.lean) == pytest.approx(cornering, rel=0.15)
+        assert car.left_up == 0.0                       # the ground is level: gravity does not pull it sideways
+    p, _ = turn(1, 1.5, lean=math.radians(10))
+    assert math.degrees(p.terrain_cars[0].lean) == pytest.approx(5.5, abs=0.01)
+    p, _ = turn(1, 1.5, wall_height=0.20)
+    car = p.terrain_cars[0]
+    car.lean = math.radians(5.5)
+    angles, beams = forward_beams(p)
+    ranges, kinds = p.cast_from(0, p.calibration.lidar_offset_x, 0.11, beams, 25.0)
+    car.lean = 0.0
+    level, _ = p.cast_from(0, p.calibration.lidar_offset_x, 0.11, beams, 25.0)
+    k = int(np.argmin(np.abs(angles - math.pi / 2)))      # straight to the inside
+    clears = 0.09 / math.tan(math.radians(5.5))           # 0.93 m
+    inside = (angles > math.radians(60)) & (angles < math.radians(120))
+    over = inside & (level * np.sin(angles) > clears + 0.10)
+    under = inside & (level * np.sin(angles) < clears - 0.10)
+    assert over.sum() + under.sum() > 50, (level[k], clears)
+    assert np.all(ranges[over] > level[over] + 0.05)
+    np.testing.assert_allclose(ranges[under], level[under], atol=0.06)
+
+
 # --- the IMU ----------------------------------------------------------------------------------------------------------
 
 def test_the_imu_feels_the_slope(plant):

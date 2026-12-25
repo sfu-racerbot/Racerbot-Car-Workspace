@@ -6,6 +6,8 @@ calibrated car; without one, none of this runs and every flat result is what it 
 * **Attitude.** Each axle rides on the ground under it through a spring and damper (one vertical state per
   axle), so the car pitches as each axle meets the slope, and leaves the ground over a crest taken fast. Roll
   follows the height difference between the left and right wheels.
+* **Lean.** In a corner the body, LiDAR and IMU with it, leans outward on its springs: ``lean`` per m/s^2 of cornering,
+  as the gyros of both cars recorded it. The inside beams rise and the outside ones drop.
 * **Forces.** Gravity along and across the slope acts on the car's speed and slip. Each axle's tyre force
   scales with the load on it: light over a crest, nothing in the air.
 * **Speed loop.** The VESC's speed loop has an integral, so a climb slows the car only until it has built up
@@ -43,6 +45,9 @@ class TerrainConfig:
     track_width: float = 0.23                  # m between left and right tyre centres (car 2: 0.27 outer less a tyre)
     suspension_hz: float = 5.0                 # ASSUMED: bounce frequency of each axle
     suspension_damping: float = 0.5            # ASSUMED: fraction of critical
+    lean: float = math.radians(1.0)            # rad of outward body lean per m/s^2 of cornering (five runs, 2026-11-11)
+    lean_max: float = math.radians(5.5)        # rad, where the recorded lean levels off
+    lean_s: float = 0.05                       # s it lags the cornering
     grade_settle_s: float = 0.2                # ASSUMED: the VESC speed loop's integral takes up a slope this fast
     holds_when_stopped: bool = True            # ASSUMED: commanded zero, the drivetrain holds the car on the slope
     body_bottom: float = 0.03                  # m: the other car's body as a box standing on the ground
@@ -54,6 +59,8 @@ class TerrainConfig:
             value = getattr(self, name)
             if not (value > 0.0 and not math.isnan(value)):
                 raise ValueError(f"{name} must be > 0, got {value!r}")
+        if not (0.0 <= self.lean < math.inf and 0.0 <= self.lean_max < math.pi / 4 and self.lean_s > 0.0):
+            raise ValueError("lean must be >= 0, lean_max below 45 degrees and lean_s > 0")
         if not 0.0 <= self.body_bottom < self.body_top:
             raise ValueError("need 0 <= body_bottom < body_top")
 
@@ -238,6 +245,7 @@ class TerrainCar:
         self.acceleration = np.zeros(3)       # of the last substep, car axes, without gravity
         self.rates = np.zeros(2)              # nose_up and left_up rates, rad/s
         self.min_load = 1.0
+        self.lean = 0.0                       # rad, left side up: the body on its springs, on top of the ground's left_up
 
     @property
     def nose_up(self) -> float:
@@ -270,7 +278,10 @@ class TerrainCar:
         self.min_load = min(self.min_load, 0.5 * (lf + lr))
         # Roll has no spring of its own: a first-order follow at the bounce rate keeps a step from being instant.
         self.left_up += (left_up - self.left_up) * min(1.0, dt * math.sqrt(self._k))
-        self.rates = np.array([(self.nose_up - before[0]) / dt, (self.left_up - before[1]) / dt])
+        cfg, lean = self.terrain.config, self.lean
+        target = min(max(cfg.lean * self.acceleration[1], -cfg.lean_max), cfg.lean_max)
+        self.lean += (target - lean) * min(1.0, dt / cfg.lean_s)
+        self.rates = np.array([(self.nose_up - before[0]) / dt, (self.left_up + self.lean - before[1] - lean) / dt])
         if lf == 0.0 and lr == 0.0:
             self.airborne_s += dt
 
@@ -355,7 +366,7 @@ def _stiffness_columns(simulator):
 
 def sensor_origin(car: TerrainCar, x, y, yaw, forward: float, up: float):
     """(position, body-to-map rotation) of a sensor ``forward`` of the rear axle and ``up`` above the ground."""
-    R = rotation(yaw, car.nose_up, car.left_up)
+    R = rotation(yaw, car.nose_up, car.left_up + car.lean)
     return np.array([x, y, car.height]) + R @ np.array([forward, 0.0, up]), R
 
 

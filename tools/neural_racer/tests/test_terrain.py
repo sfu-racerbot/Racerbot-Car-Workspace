@@ -100,7 +100,7 @@ def test_a_drive_over_a_ramp_matches_the_cpu_simulator(ring, car_id, speed, monk
     lightest, highest = 1.0, 0.0
     for k in range(600):
         done = plant.truth(0)[1] > 9.5
-        command = (0.03 * math.sin(k * 0.05), 0.0 if done else speed)
+        command = (0.06 * math.sin(k * 0.08), 0.0 if done else speed)
         plant.step([command])
         sim.step(torch.tensor([[command]], dtype=torch.float32))
         a, b, car = plant.truth(0), sim.x[0, 0].double().numpy(), plant.terrain_cars[0]
@@ -108,6 +108,7 @@ def test_a_drive_over_a_ramp_matches_the_cpu_simulator(ring, car_id, speed, monk
         assert np.hypot(*(a[:2] - b[:2])) < 0.03
         assert abs(a[3] - b[3]) < 0.05
         assert abs(car.nose_up - nose) < math.radians(0.5)
+        assert abs(car.lean - float(sim.land.lean[0, 0])) < math.radians(0.3)
         lightest, highest = min(lightest, *car.load), max(highest, car.front[0])
         if done and a[3] == 0.0:
             break
@@ -169,7 +170,7 @@ def test_another_car_hides_what_is_behind_it(ring):
 
 def test_the_reported_tilt_has_the_recorded_error(ring):
     """Standing on the slope, the tilt the network reads scatters about the truth by the sizes measured on the cars'
-    recordings (1.5 and 2.8 deg) and forgets an error in 0.45 s."""
+    recordings (1.5 and 1.7 deg) and forgets an error in 0.45 s."""
     E = 64
     sim = BatchedRaceSim(E, 1, pool_of(replace(ring, ramps=(RAMP,)), 1), randomize=False, wrapper_cfg=_open_wrapper(), car_id='rb2',
                          terrain=LEVEL_LIDAR)
@@ -180,7 +181,7 @@ def test_the_reported_tilt_has_the_recorded_error(ring):
         seen.append(sim.land.read_tilt(nose, 0.025)[:, 0].numpy().copy())
     e = np.degrees(np.array(seen)[40:] - [SLOPE, 0.0])
     assert np.abs(e.mean((0, 1))).max() < 0.35
-    np.testing.assert_allclose(e.std((0, 1)), [1.5, 2.8], rtol=0.12)
+    np.testing.assert_allclose(e.std((0, 1)), [1.5, 1.7], rtol=0.12)
     lag = 18                                             # 0.45 s: the correlation has fallen to 1/e
     c = np.mean(e[lag:] * e[:-lag], axis=(0, 1)) / e.var((0, 1))
     np.testing.assert_allclose(c, math.exp(-1), atol=0.12)
