@@ -7,7 +7,9 @@ An accelerometer alone cannot tell a slope from speeding up, and in a corner it 
    (``correction_s``), so noise and drift stay bounded.
 3. Driving on a level floor the result still sits a few degrees off (measured on five runs of 2026-11-11: up to 3.3 deg on
    car 2, 1 deg on car 1, steady through a run). ``level`` learns that offset slowly and a slope only counts as what is
-   above it. A ramp lasts a second or two; the offset is learned over ``level_s``.
+   above it. A ramp lasts a second or two; the offset is learned over ``level_s``, and not while standing on a slope.
+
+The first sample is taken as level ground: start it with the car on the flat.
 
 Everything is in the car's axes: x forward, y left, z up (imu_bridge's /imu/data).
 """
@@ -27,6 +29,8 @@ class TiltConfig:
     correction_s: float = 8.0         # how slowly the accelerometer corrects the gyro
     level_s: float = 8.0              # how slowly the level offset follows
     level_step: float = math.radians(2.5)   # a tilt beyond this moves the offset no faster than this does
+    level_hold: float = math.radians(4.0)   # standing still with more tilt than this is standing on a slope: nothing is learned
+    still: float = 0.05               # m/s
     speed_filter_s: float = 0.08      # low-pass on the wheel speed before it is differentiated
     max_gap_s: float = 0.05           # a longer gap between samples restarts from the accelerometer
     accel_band: tuple = (0.6, 1.4)    # x g: a bump or a landing outside this is not used as "up"
@@ -100,6 +104,8 @@ class TiltEstimator:
         rate = dt / self.cfg.level_s
         for i, value in enumerate(self.raw):
             off = value - self.level[i]
+            if abs(v) < self.cfg.still and abs(off) > self.cfg.level_hold:
+                continue
             self.level[i] += rate * min(max(off, -self.cfg.level_step), self.cfg.level_step)
         self.rates = np.array([-gy, gx])
         return True

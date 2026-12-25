@@ -146,3 +146,28 @@ def test_the_gyro_leads_and_the_accelerometer_only_corrects():
     for k in range(1, 41):
         est.update(t + k * DT, (0.0, 0.0, G), (0.0, -0.5, 0.0), 0.0)
     assert np.degrees(est.nose_up) == pytest.approx(np.degrees(0.1), abs=0.3)
+
+
+@pytest.mark.parametrize('degrees', [8.5, -8.5, 5.0])
+def test_a_car_standing_on_a_slope_for_a_minute_still_knows_it(degrees):
+    est, t = standing()
+    nose = math.radians(degrees)
+    t, _, last = ride(est, 0.5, nose=lambda s: nose * min(s / 0.4, 1.0), speed=1.0, t0=t)
+    ride(est, 60.0, nose=nose, t0=t, last=last)
+    assert math.degrees(est.nose_up) == pytest.approx(degrees, abs=0.7)
+
+
+def test_a_small_offset_is_still_learned_standing():
+    est, t = standing()
+    t, _, last = ride(est, 0.5, nose=lambda s: math.radians(2.0) * min(s / 0.4, 1.0), speed=1.0, t0=t)
+    ride(est, 60.0, nose=math.radians(2.0), t0=t, last=last)
+    assert abs(math.degrees(est.nose_up)) < 0.1
+
+
+def test_one_that_was_started_on_a_slope_finds_level_again_while_driving():
+    est = TiltEstimator(CFG)
+    t, _, last = ride(est, 0.5, nose=math.radians(8.5))
+    assert abs(est.nose_up) < 1e-6                              # it took the slope for level ground
+    t, _, last = ride(est, 0.5, nose=lambda s: math.radians(8.5) * (1 - min(s / 0.4, 1.0)), speed=1.0, t0=t, last=last)
+    ride(est, 60.0, speed=1.0, t0=t, last=last)
+    assert abs(math.degrees(est.nose_up)) < 0.5
