@@ -152,6 +152,7 @@ def generate_launch_description():
     from launch_ros.actions import Node
     from pure_pursuit import run_commands
     from racerbot_car.layers import effective_values, layered, launch_car_id
+    from ramp_support.settings import DRIVER_PARAMETERS
 
     # Read pure_pursuit's own config at generation time (same pattern
     # particle_filter's localize_launch.py and pure_pursuit_launch.py
@@ -189,6 +190,11 @@ def generate_launch_description():
     start_arg = DeclareLaunchArgument(
         'start', default_value='anywhere', choices=run_commands.START_MODES,
         description='anywhere: find the car from LiDAR; start_pose: use the mapping stop.')
+    ramps_arg = DeclareLaunchArgument(
+        'ramps', default_value='false',
+        description='true: a course with ramps. Starts ramp_node and drives on its scan and speed limit; needs imu:=true, '
+                    'and the RealSense running on car 2. With run_dir, ramps marked in map_ramps.yaml are used too. '
+                    'Ships off; simulator-validated only (docs/ramps.md).')
     imu_args = [
         DeclareLaunchArgument(
             'imu', default_value='true',
@@ -226,6 +232,9 @@ def generate_launch_description():
                     'launch', 'vehicle_state_launch.py')),
                 # PF owns map -> laser; racing must never parent odom.
                 launch_arguments={'hardware': hardware, 'publish_odom_tf': 'false'}.items()))
+        ramps = _flag('ramps', LaunchConfiguration('ramps').perform(context))
+        if ramps and not _flag('imu', imu):
+            raise RuntimeError('ramps:=true needs imu:=true: without the IMU the car cannot tell a slope from a floor.')
         steering_law = LaunchConfiguration('steering_law').perform(context)
         seeder = None
         if not run_dir:
@@ -263,7 +272,8 @@ def generate_launch_description():
                     get_package_share_directory('pure_pursuit'), 'launch',
                     'pure_pursuit_launch.py')),
                 launch_arguments={'waypoints_file': waypoints,
-                                  'steering_law': steering_law}.items(),
+                                  'steering_law': steering_law,
+                                  'ramps': str(ramps).lower()}.items(),
             )
         else:
             # Saved-map race: the map is a fixed file and no SLAM runs, so
@@ -278,7 +288,13 @@ def generate_launch_description():
                 name='pure_pursuit_node', output='screen',
                 parameters=[*pp_layers, {
                     'waypoints_file': waypoints, 'steering_law': steering_law,
-                    'opponent_detection_settle_sec': 0.0}])
+                    'opponent_detection_settle_sec': 0.0},
+                    DRIVER_PARAMETERS if ramps else {}])
+            if ramps:       # pure_pursuit_launch.py starts it in the other case
+                localize.append(IncludeLaunchDescription(
+                    PythonLaunchDescriptionSource(os.path.join(
+                        get_package_share_directory('ramp_support'), 'launch', 'ramp_launch.py')),
+                    launch_arguments={'ramp_map_yaml': map_yaml}.items()))
         if seeder is None:
             return imu_actions + localize + [pure_pursuit]
 
@@ -296,4 +312,5 @@ def generate_launch_description():
             OnProcessExit(target_action=seeder, on_exit=after_seed))]
 
     return LaunchDescription([waypoints_arg, run_dir_arg, profile_arg, steering_law_arg, seed_arg, start_arg,
+                              ramps_arg,
                               *imu_args, OpaqueFunction(function=layers)])

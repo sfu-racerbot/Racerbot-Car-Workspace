@@ -106,7 +106,7 @@ class Support:
         overrides = {} if self.sees or stale_camera else {"unconfirmed_speed": 1.0 if blind is None else blind}
         self.config = AwarenessConfig(lidar_x=cal.lidar_offset_x, lidar_height=plant.terrain.config.lidar_height,
                                       wheelbase=cal.physical_wheelbase, has_depth_camera=self.sees or stale_camera,
-                                      wall_height=plant.terrain.config.wall_height, **overrides)
+                                      wall_height=plant.terrain.config.wall_height, top_speed=3.0, **overrides)
         self.awareness = RampAwareness(self.config, RampZones(ramps) if self.maps else None)
         self.camera = DepthCamera(plant, camera, seed=seed) if self.sees and not stale_camera else None
         self.imu = TiltImu(plant, seed=seed)
@@ -147,13 +147,11 @@ class Gap:
             angle_increment = float(eval_gap.components_increment(car_id))
             range_min = float(eval_gap.components_range_min(car_id))
         self.c = eval_gap.GapController(self.params, lidar)
-        self.decel = self.params["max_braking_decel"]
 
     def command(self, agent, truth, step, ramp):
         scan, state = agent["scan"], np.asarray(agent["std_state"], dtype=float)
         if ramp is not None:
             scan = ramp.ranges
-            self.c.p["max_braking_decel"] = max(self.decel - ramp.decel_loss, 0.5)
         steering, speed = self.c.command(
             scan, float(state[3]), step, horizontal_accel=0.0, lb_pressed=True, fused_speed=float(truth[3]),
             yaw_rate=float(state[5]), measured_steering=eval_gap.steering_from_yaw_rate(
@@ -182,14 +180,11 @@ class MapRacer:
         self.plan = rv.PathPlan(xy=xy, seg_len=lengths, speed=speed)
         self.follower = rv.PathFollower(self.plan, car_id=car_id)
         self.shaper = rv.CommandShaper(car_id)
-        self.decel = float(rv.PURE_PURSUIT_PARAMS["arc_braking_decel"])
         self.plant, self.opponent_seen = plant, -99
 
     def command(self, agent, truth, step, ramp):
         rv = self.rv
         scan = agent["scan"] if ramp is None else ramp.ranges
-        if ramp is not None:
-            rv.PURE_PURSUIT_PARAMS["arc_braking_decel"] = max(self.decel - ramp.decel_loss, 0.5)
         steering, speed, _n, _t, error = self.follower.command(agent["std_state"],
                                                                previous_steering=self.shaper.previous_steering)
         cap, limit = math.inf, self.shaper.max_speed
@@ -259,8 +254,7 @@ class Neural:
         if ramp is None:
             return self.d.command(agent, truth, step)
         w = self.d.wrapper
-        w.cfg = replace(self.base, max_speed=min(self.base.max_speed, max(ramp.speed_limit, 0.0)),
-                        max_braking_decel=max(self.base.max_braking_decel - ramp.decel_loss, 0.5))
+        w.cfg = replace(self.base, max_speed=min(self.base.max_speed, max(ramp.speed_limit, 0.0)))
         return self.d.command({**agent, "scan": ramp.ranges}, truth, step)
 
 

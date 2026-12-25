@@ -14,6 +14,7 @@ from std_msgs.msg import String
 
 from drive_intent import predict, schema
 from drive_intent.throttle import FailureLatch, IntentThrottle
+from ramp_support.core import RampLimit
 from gap_follow import gap_logic, launch_boost, live_tuning, opponent_tracking, reverse_escape
 
 # /imu/status is latched by imu_bridge (its STATUS_QOS), so a node started
@@ -59,6 +60,9 @@ class GapFollowNode(Node):
         super().__init__('gap_follow_node')
 
         self.declare_parameter('scan_topic', '/scan')
+        # Off when empty. A course with ramps: ramp_support's ramp_node says here how fast the ground ahead allows, and
+        # this node stops when it goes quiet. Set with scan_topic, by the launch file's ramps:=true (docs/ramps.md).
+        self.declare_parameter('ramp_topic', '')
         self.declare_parameter('enable_imu_impact_stop', False)
         self.enable_imu_impact_stop = self.get_parameter('enable_imu_impact_stop').value
         for name, default in IMPACT_DEFAULTS.items():
@@ -938,6 +942,14 @@ class GapFollowNode(Node):
             if self.publish_intent else None)
         self.scan_sub = self.create_subscription(
             LaserScan, self.scan_topic, self.scan_callback, 10)
+        self.ramp_limit = None
+        ramp_topic = self.get_parameter('ramp_topic').value
+        if ramp_topic:
+            self.ramp_limit = RampLimit()
+            self.ramp_sub = self.create_subscription(
+                JointState, ramp_topic, self.ramp_callback, 10)
+            self.get_logger().info(
+                f"ramps ON: speed held to '{ramp_topic}', a stop when it goes quiet; scan '{self.scan_topic}'")
         self.odom_sub = self.create_subscription(
             Odometry, self.odom_topic, self.odom_callback, 10)
         if self.using_fused_speed:
@@ -2796,6 +2808,9 @@ class GapFollowNode(Node):
         elapsed = (now - self.last_command_time).nanoseconds / 1e9
         return now, min(self.command_slew_max_dt, max(0.0, elapsed))
 
+    def ramp_callback(self, msg: JointState):
+        self.ramp_limit.update(self.get_clock().now().nanoseconds / 1e9, msg.name, msg.position)
+
     def _publish_drive(self, steering_angle: float, speed: float, now=None):
         if self.reverse is not None:
             override = self._reverse_override(speed)
@@ -2806,6 +2821,9 @@ class GapFollowNode(Node):
                 steering_angle, speed = 0.0, override
         if now is None:
             now = self.get_clock().now()
+        if self.ramp_limit is not None:
+            # Every command goes through here, so none can be faster than the ramp allows.
+            speed = self.ramp_limit.cap(now.nanoseconds / 1e9, speed)
         if math.isfinite(speed) and math.isfinite(steering_angle):
             # Every command supersedes the previous one. In particular, an
             # emergency zero must not leave an older positive command latched.

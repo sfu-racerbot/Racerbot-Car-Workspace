@@ -13,6 +13,7 @@ CONFIGS = {name: ROOT / 'src/f1tenth_system/f1tenth_stack/config' / name
 CONFIGS.update({f'{name}.yaml': ROOT / 'src' / name / 'config' / f'{name}.yaml'
                 for name in ('gap_follow', 'pure_pursuit', 'neural_racer', 'odom_calibration')})
 CONFIGS['auto_map_race.yaml'] = ROOT / 'src/pure_pursuit/config/auto_map_race.yaml'
+CONFIGS['ramps.yaml'] = ROOT / 'src/ramp_support/config/ramps.yaml'
 OVERLAYS = sorted(CARS.glob('*/calibration/*.yaml'))
 
 

@@ -15,6 +15,7 @@
   <exec_depend>particle_filter</exec_depend>
   <exec_depend>gap_follow</exec_depend>
   <exec_depend>pure_pursuit</exec_depend>
+  <exec_depend>ramp_support</exec_depend>
   <exec_depend>race_diagnostics</exec_depend>
   <exec_depend>imu_bridge</exec_depend>
   <!-- usb_cam_stream and web_dashboard come from the src/web_dashboards

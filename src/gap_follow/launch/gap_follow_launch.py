@@ -9,6 +9,7 @@ from launch_ros.actions import Node
 
 from gap_follow.launch_speed import speed_cap_overrides, time_trial_overrides
 from gap_follow.launch_imu import select_imu_hardware
+from ramp_support.settings import DRIVER_PARAMETERS
 from racerbot_car.layers import effective_values, layered, launch_car_id
 
 
@@ -96,6 +97,11 @@ def generate_launch_description(imu_probe=None):
                     'the track. Simulator-validated only '
                     '(docs/gap-follow.md#speed-on-the-real-course-2026-10-30).')
 
+    ramps_arg = DeclareLaunchArgument(
+        'ramps', default_value='false',
+        description='true: a course with ramps. Starts ramp_node and drives on its scan and speed limit; needs imu:=true, and the RealSense running on car 2. '
+                    'Ships off; simulator-validated only (docs/ramps.md).')
+
     fused_speed_arg = DeclareLaunchArgument(
         'fused_speed', default_value=LaunchConfiguration('imu_all', default='false'),
         description='true: read speed from /odom/fused (wheels plus BNO forward acceleration). '
@@ -142,8 +148,9 @@ def generate_launch_description(imu_probe=None):
                           LaunchConfiguration('imu_understeer').perform(context))
         traction = _flag('imu_traction', LaunchConfiguration('imu_traction').perform(context))
         impact = _flag('imu_impact_stop', LaunchConfiguration('imu_impact_stop').perform(context))
+        ramps = _flag('ramps', LaunchConfiguration('ramps').perform(context))
         if not imu:
-            features = (('steering_damping', damping), ('adaptive_grip', grip),
+            features = (('ramps', ramps), ('steering_damping', damping), ('adaptive_grip', grip),
                         ('fused_speed', fused), ('imu_understeer', understeer),
                         ('imu_traction', traction), ('imu_impact_stop', impact))
             for name, active in features:
@@ -170,9 +177,13 @@ def generate_launch_description(imu_probe=None):
                          'enable_launch_boost': boost},
                         speed,
                         time_trial_overrides(car_id) if time_trial else {},
-                        {'odom_topic': FUSED_ODOM} if fused else {}],
+                        {'odom_topic': FUSED_ODOM} if fused else {},
+                        DRIVER_PARAMETERS if ramps else {}],
         )]
-        if damping or grip or fused or understeer or traction or impact:
+        if ramps:
+            actions.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(
+                os.path.join(get_package_share_directory('ramp_support'), 'launch', 'ramp_launch.py'))))
+        if damping or grip or fused or understeer or traction or impact or ramps:
             # All IMU features share one estimator, but simulated IMUs
             # already come from gym_bridge_node. Start real readers only
             # when selected; any combination of features still includes once.
@@ -189,4 +200,5 @@ def generate_launch_description(imu_probe=None):
     return LaunchDescription([opponent_arg, max_speed_arg, imu_arg, imu_all_arg, steering_damping_arg,
                               adaptive_grip_arg, fused_speed_arg, understeer_arg,
                               traction_arg, impact_arg, imu_hardware_arg, launch_boost_arg, time_trial_arg,
+                              ramps_arg,
                               OpaqueFunction(function=node)])

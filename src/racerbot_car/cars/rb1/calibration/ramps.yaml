@@ -1,0 +1,3 @@
+ramp_node:
+  ros__parameters:
+    lidar_height: 0.14   # m above the floor. MEASURE: from the simulator's car 1, not taped on the car

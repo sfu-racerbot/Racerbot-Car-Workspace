@@ -54,7 +54,7 @@ class AwarenessConfig:
     stop_decel: float = 3.0           # m/s^2, measured braking (pure_pursuit's following_brake)
     stop_delay: float = 0.30          # s from seeing to braking
     near_ramp: float = 3.0            # m driven since the last sign of a slope that still count as near one
-    bend: float = 0.08                # m the camera must see the ground bend, in two pictures, to call it a ramp
+    bend: float = 0.04                # m the camera must see the ground bend, in two pictures, to call it a ramp
     min_range: float = 0.35           # m: a return nearer than this is always an obstacle
     map_tolerance: float = 0.12       # share of the expected distance (and at least map_tolerance_m)
     map_tolerance_m: float = 0.12
@@ -68,6 +68,8 @@ class AwarenessConfig:
     wall_height: float = 0.30
     crest_blind: float = 2.0          # m/s over a crest nobody marked, while the LiDAR looks over the walls
     max_decel_loss: float = 2.5       # m/s^2
+    top_speed: float = math.inf       # m/s everywhere on the course, for a car with a depth camera. The camera sees the foot of
+                                      # a ramp 2.5 to 3 m ahead, and the LiDAR can pass under a car standing on a low one.
     depth: DepthCheckConfig = field(default_factory=DepthCheckConfig)
 
 
@@ -149,7 +151,7 @@ class RampAwareness:
         out = raw.copy()
         raw = np.where(np.isfinite(raw), raw, 1e3)      # no return: far beyond anything tested below
         kind = np.zeros(raw.size, dtype=np.int8)
-        limit = math.inf
+        limit = c.top_speed if c.has_depth_camera else math.inf
         ahead = np.cos(angles) > 0.3
         usable = (raw < 1e3) & (raw >= c.min_range) & ahead
 
@@ -208,6 +210,9 @@ class RampAwareness:
             limit = min(limit, 0.0 if tilted else c.blind_speed)
         elif near_ramp and c.unconfirmed_speed > 0.0:
             limit = min(limit, c.unconfirmed_speed)
+
+        if nose is None:            # no tilt: it cannot tell a slope from a floor. With no picture either, it stops.
+            limit = min(limit, 0.0 if c.has_depth_camera and not camera_ok else c.blind_speed)
 
         # 4. Beams that have climbed over the walls say nothing about what is beyond.
         climbing = nose is not None and nose >= c.tilt_min

@@ -89,7 +89,7 @@ def test_the_camera_must_see_past_the_return():
 def test_a_car_on_the_ramp_stays_in_the_scan():
     """Its tail 2.2 m out, 0.7 m behind the point where the beams meet the ramp: that is where the car reads."""
     v = view(free=3.0, blocked={0: 2.2, -4: 2.2, 4: 2.2})
-    out = seeing(v).process(0.0, corridor(floor=1.5), ANGLES, 2.0)
+    out = seeing(v).process(0.0, corridor(floor=1.5), ANGLES, 2.0, tilt=(0.0, 0.0))
     assert out.ranges[AHEAD] == pytest.approx(2.2)
     assert out.speed_limit == pytest.approx(stopping(2.2, 3.0), abs=0.01)
 
@@ -113,7 +113,7 @@ def test_a_few_beams_at_a_walls_edge_are_not_a_ramp():
     v = view(free=0.0)
     v.free[10:12] = 4.4                       # the camera sees far in one narrow direction
     scan[AHEAD + 2:AHEAD + 5] = 3.0
-    out = seeing(v).process(0.0, scan, ANGLES, 2.0)
+    out = seeing(v).process(0.0, scan, ANGLES, 2.0, tilt=(0.0, 0.0))
     np.testing.assert_array_equal(out.ranges, scan)
     assert out.speed_limit == math.inf
 
@@ -122,7 +122,7 @@ def test_what_was_seen_comes_nearer_as_the_car_drives():
     """A picture showing 3 m free, 0.2 s and 0.4 m ago, is 2.6 m of ground."""
     aware = seeing(view(stamp=0.0, free=3.0))
     for k in range(9):
-        out = aware.process(k * 0.025, corridor(floor=1.5), ANGLES, 2.0)
+        out = aware.process(k * 0.025, corridor(floor=1.5), ANGLES, 2.0, tilt=(k * 0.025, 0.0))
     assert out.speed_limit == pytest.approx(stopping(2.6, 3.0), abs=0.02)
 
 
@@ -145,13 +145,13 @@ def test_on_a_flat_floor_the_camera_adds_nothing():
 
 def test_the_ramp_is_remembered_for_three_metres():
     aware = seeing(view(stamp=0.0))
-    aware.process(0.0, corridor(floor=1.5), ANGLES, 2.0)
+    aware.process(0.0, corridor(floor=1.5), ANGLES, 2.0, tilt=(0.0, 0.0))
     limits, t = [], 0.0
     while t < 2.0:
         t = round(t + 0.05, 3)
         aware._view = view(stamp=t)
         aware._view_travel = 0.0
-        limits.append((2.0 * t, aware.process(t, corridor(), ANGLES, 2.0).speed_limit))
+        limits.append((2.0 * t, aware.process(t, corridor(), ANGLES, 2.0, tilt=(t, 0.0)).speed_limit))
     last = max(d for d, limit in limits if limit < math.inf)
     assert last == pytest.approx(3.0, abs=0.11)
 
@@ -164,11 +164,11 @@ def test_two_bent_pictures_make_a_ramp_and_one_does_not():
     real = module.ground_view
     try:
         module.ground_view = lambda p, x, c: view(stamp=p.stamp, bend=p.bend)
-        for bends, expected in (((0.0, 0.2), False), ((0.2, 0.2), True), ((0.2, 0.0), False), ((0.07, 0.07), False)):
+        for bends, expected in (((0.0, 0.2), False), ((0.2, 0.2), True), ((0.2, 0.0), False), ((0.035, 0.035), False), ((0.045, 0.045), True)):
             aware = RampAwareness(CAR2)
             for k, bend in enumerate(bends):
                 aware.on_depth(Picture(0.07 * (k + 1), bend))
-            out = aware.process(0.15, corridor(), ANGLES, 1.0)
+            out = aware.process(0.15, corridor(), ANGLES, 1.0, tilt=(0.15, 0.0))
             assert (out.speed_limit < math.inf) is expected, bends
     finally:
         module.ground_view = real
@@ -196,10 +196,12 @@ def test_going_down_the_speed_allows_for_the_slope():
     assert out.speed_limit == pytest.approx(stopping(2.5, 3.0 - G * math.sin(TILT_85)), abs=0.01)
 
 
-def test_an_old_or_broken_tilt_is_not_used():
-    for tilt in (None, (-1.0, TILT_85), (0.0, math.nan)):
-        out = seeing(view()).process(0.0, corridor(), ANGLES, 1.0, tilt=tilt)
-        assert out.nose_up == 0.0 and out.speed_limit == math.inf
+@pytest.mark.parametrize('tilt', [None, (-1.0, TILT_85), (0.0, math.nan)])
+@pytest.mark.parametrize('cfg, pictures, limit', [(CAR2, True, 1.0), (CAR2, False, 0.0), (CAR1, False, 1.0)])
+def test_an_old_or_broken_tilt_is_not_used_and_holds_the_speed(tilt, cfg, pictures, limit):
+    aware = seeing(view(), cfg) if pictures else RampAwareness(cfg)
+    out = aware.process(0.0, corridor(), ANGLES, 1.0, tilt=tilt)
+    assert out.nose_up == 0.0 and out.speed_limit == limit
 
 
 def test_an_unmarked_crest_is_taken_slowly():
@@ -291,3 +293,9 @@ def test_nothing_nearer_than_35_cm_is_ever_cleared():
 def test_a_scan_and_angles_that_do_not_match_are_refused():
     with pytest.raises(ValueError):
         RampAwareness().process(0.0, np.ones(10), ANGLES, 0.0)
+
+
+@pytest.mark.parametrize('camera, limit', [(True, 3.0), (False, math.inf)])
+def test_a_top_speed_holds_a_car_with_a_camera_on_the_flat_too(camera, limit):
+    aware = seeing(view(), AwarenessConfig(has_depth_camera=camera, top_speed=3.0))
+    assert aware.process(0.0, corridor(), ANGLES, 2.0, tilt=(0.0, 0.0)).speed_limit == limit
