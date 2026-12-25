@@ -2,7 +2,8 @@
 line planned from what it found, exactly as on race day.
 
 Each car gets the courses it can steer. Car 1 turns less tightly than car 2, and no line that keeps its limits fits
-round any of car 2's courses, so car 1 races its own course and made-up ones instead. OUT/<car>/tracks.json lists them.
+round any of car 2's courses, so car 1 races its own course and made-up ones instead. Both also get made-up courses with
+ramps, marked on the map as on race day. OUT/<car>/tracks.json lists them.
 
     python -m neural_racer_train.driver.prepare --out SETTINGS --car rb1 --car rb2 --workers 12
 """
@@ -19,8 +20,12 @@ import numpy as np
 
 from neural_racer_train import common, learn, tracks
 from neural_racer_train.driver import courses, gate, race
+from ramp_support import geometry
 
-MADE = 3                                        # made-up courses per car, from seeds that training refuses
+WANTED = {'made_': 3, 'ramp_': 2}               # made-up courses per car, flat and with ramps, from seeds that training refuses
+
+
+TRIES = 120
 
 
 def course_folder(source: Path, target: Path) -> None:
@@ -30,6 +35,9 @@ def course_folder(source: Path, target: Path) -> None:
     (target / 'map.yaml').write_text(text)
     image = next(line.split(':', 1)[1].strip().strip('"\'') for line in text.splitlines() if line.startswith('image:'))
     shutil.copy2(source.parent / image, target / image)
+    marked = geometry.ramps_file(source.with_name(f'{source.name}_map.yaml'))
+    if marked.exists():
+        shutil.copy2(marked, geometry.ramps_file(target / 'map.yaml'))
     rows = [r for r in source.with_name(f'{source.name}_centerline.csv').read_text().splitlines() if r and not r.startswith('#')]
     xy = [','.join(r.replace(';', ',').split(',')[:2]) for r in rows if r.lstrip()[0] in '-0123456789.']
     (target / 'raceline_raw.csv').write_text('x,y\n' + '\n'.join(xy) + '\n')
@@ -46,13 +54,20 @@ def write_course(folder: Path, name: str, raster: tracks.RasterTrack) -> Path:
     rows = np.column_stack([spec.centre, spec.w_right, spec.w_left])
     (folder / f'{name}_centerline.csv').write_text('# x_m, y_m, w_tr_right_m, w_tr_left_m\n'
                                                    + ''.join(', '.join(f'{v:.4f}' for v in r) + '\n' for r in rows))
+    if spec.ramps:
+        geometry.save_ramps(geometry.ramps_file(folder / f'{name}_map.yaml'), spec.ramps)
     return folder / name
 
 
-def made_up(seed: int, tightest: float):
-    """A held-out folded course whose own line turns no tighter than `tightest`, or None."""
+def made_up(seed: int, tightest: float, ramps: bool):
+    """A held-out folded course whose own line turns no tighter than `tightest`, with a ramp if asked, or None."""
     try:
-        raster = tracks.rasterize(courses.folded(learn.HELDOUT_SEED_BASE + seed))
+        spec = courses.folded(learn.HELDOUT_SEED_BASE + seed)
+        if ramps:
+            spec = tracks.with_ramps(spec, np.random.default_rng([seed, 7]), courses.RAMPS)
+            if not spec.ramps:
+                return None
+        raster = tracks.rasterize(spec)
         line = courses.racing_line(raster.spec)
     except RuntimeError:
         return None
@@ -82,23 +97,25 @@ def main(argv=None) -> int:
             return all((root / 'lines' / f / track / 'raceline_profiled.csv').exists() for f in a.floors.split(','))
         bad += stage('tune', names)
         bad += stage('lines', names)
-        seed = 0
-        while sum(n.startswith('made_') and usable(n) for n in names) < MADE and seed < 60:
-            batch = []
-            while len(batch) < MADE and seed < 60:
-                raster = made_up(seed, race.TIGHTEST[car])
-                if raster is not None:
-                    batch.append(f'made_{seed}')
-                    course_folder(write_course(root / 'courses', batch[-1], raster), root / 'raw' / batch[-1] / 'run')
-                seed += 1
-            if batch:
-                bad += stage('lines', batch)
-                names += batch
         found = [n for n in names if usable(n)]
-        found = [n for n in found if not n.startswith('made_')] + [n for n in found if n.startswith('made_')][:MADE]
+        for kind, want in WANTED.items():
+            seed, good = 0, []
+            while len(good) < want and seed < TRIES:
+                batch = []
+                while len(batch) < want and seed < TRIES:
+                    raster = made_up(seed, race.TIGHTEST[car], kind == 'ramp_')
+                    if raster is not None:
+                        batch.append(f'{kind}{seed}')
+                        course_folder(write_course(root / 'courses', batch[-1], raster), root / 'raw' / batch[-1] / 'run')
+                    seed += 1
+                if batch:
+                    bad += stage('lines', batch)
+                names += batch
+                good += [n for n in batch if usable(n)]
+            found += good[:want]
         (root / 'tracks.json').write_text(json.dumps({'race': found, 'no line': [n for n in names if not usable(n)]}, indent=1) + '\n')
         print(f"{car}: races on {', '.join(found)}", flush=True)
-        bad += len([n for n in found if race.unseen(n)]) < 2
+        bad += len([n for n in found if race.unseen(n)]) < 3 or not any(n.startswith('ramp_') for n in found)
     return 1 if bad else 0
 
 

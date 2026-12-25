@@ -29,19 +29,25 @@ for _rel in ('tools/f1tenth_sim', 'tools/f1tenth_sim/course_suite'):
 import tune_sim  # noqa: E402  (sets the simulator up)
 
 import eval_gap  # noqa: E402
+import ramp_trials  # noqa: E402
 import run_validation as rv  # noqa: E402
 import venue_compare  # noqa: E402
-from neural_racer.driver import core, floor, inputs  # noqa: E402
+from neural_racer.driver import camera, core, floor, inputs  # noqa: E402
 from neural_racer.driver.map_view import Line, MapView  # noqa: E402
 from neural_racer.driver.network import Network  # noqa: E402
 from racerbot_car import venue  # noqa: E402
+from ramp_support import geometry  # noqa: E402
+from ramp_support.tilt import TiltConfig, TiltEstimator  # noqa: E402
+from sim_fidelity.depth import DepthCamera  # noqa: E402
+from sim_fidelity.sensing import TiltImu  # noqa: E402
+from sim_fidelity.terrain import Terrain, TerrainConfig  # noqa: E402
 
 DT = 0.025
 TRACKS = venue_compare.TRACKS
 OWN = 'car1_course_2026_10_26'                  # the only club course car 1 can steer round
 TRACKS_FOR = {'rb1': (OWN,), 'rb2': TRACKS}     # prepare.py adds made-up courses to both
 UNSEEN = (OWN, 'car2_course_2026_11_11')        # never in training: car 1's own course, and race day
-TIGHTEST = {'rb1': 0.80, 'rb2': 1.05}           # 1/m a made-up course's line may turn at
+TIGHTEST = {'rb1': 0.72, 'rb2': 1.00}           # 1/m a made-up course's line may turn at
 STEER_LIMIT = {'rb1': 0.33, 'rb2': 0.42}
 
 
@@ -52,7 +58,7 @@ def tracks_in(settings) -> list:
 
 
 def unseen(track: str) -> bool:
-    return track in UNSEEN or track.startswith('made_')
+    return track in UNSEEN or track.startswith(('made_', 'ramp_'))
 
 
 def _course(root: Path, track: str) -> str:
@@ -73,11 +79,16 @@ class Neural:
         g = f.guard(max_speed=max_speed, steer_limit=STEER_LIMIT[car])
         if not guarded:
             g = replace(g, brake=30.0, max_lateral_accel=100.0, reserve=0.0, look=30.0)
+        g = replace(g, laser_x=cal.lidar_offset_x, laser_z=floor.LASER_Z[car])
         view = MapView.from_yaml(run / 'map.yaml')
-        line = Line.load(line_dir / 'raceline_profiled.csv', view)
+        line = Line.load(line_dir / 'raceline_profiled.csv', view, today.brake)
+        self.imu, self.tilt = TiltImu(plant), TiltEstimator(TiltConfig(imu_x=cal.imu_offset_x))
+        for k in range(8):                                              # standing still before the start
+            self.tilt.update((k - 9) * DT, (0.0, 0.0, 9.81), (0.0, 0.0, 0.0), 0.0)
+        self.eye = DepthCamera(plant) if car == 'rb2' and 'depth' not in self.drop else None
+        self.camera = camera.Camera(cal.lidar_offset_x)
         self.driver = core.Driver(Network(weights), core.DriverConfig(g, time_trial=time_trial), view, line, table)
         self.angles = None
-        self.before = None
         self.held = {}
         self.ticks = self.stops = 0
 
@@ -85,19 +96,26 @@ class Neural:
         x, y, _, v, yaw, w, _ = (float(q) for q in ego['std_state'][:7])
         if self.angles is None:
             self.angles = np.linspace(-math.radians(135), math.radians(135), len(ego['scan']))
+        now = self.ticks * DT
         ax = ay = 0.0
-        if self.before is not None:
-            from sim_fidelity.sensing import body_acceleration
-            ax, ay = body_acceleration(self.before[3], self.before[6], truth[3], truth[6], truth[5], DT)
-        self.before = np.array(truth, dtype=float)
+        for t, acc, gyro in self.imu.samples(now):
+            self.tilt.update(t, acc, gyro, v)
+            ax, ay = acc[0], acc[1]
+        seen = None
+        if self.eye is not None:
+            picture = self.eye.step(now)
+            if picture is not None:
+                self.camera.put(picture)
+            self.camera.drove(now, v, w, DT)
+            seen = self.camera.look(now)
         s = {'speed': v, 'fused_speed': v, 'vesc_gyro_z': w, 'vesc_acc_x': ax, 'vesc_acc_y': ay, 'servo_angle': self.driver.prev[0],
-             'bno_gyro_z': w, 'bno_acc_x': ax, 'bno_acc_y': ay, 'bno_acc_z': 9.81, 'pitch': 0.0, 'roll': 0.0, 'pitch_rate': 0.0,
-             'roll_rate': 0.0, 'steer_measured': math.atan(0.36 * w / v) if v > 0.3 else 0.0, 'pose_age': 0.03, 'pose_sigma': 0.05,
+             'bno_gyro_z': w, 'bno_acc_x': ax, 'bno_acc_y': ay, 'bno_acc_z': 9.81, 'pitch': self.tilt.nose_up, 'roll': self.tilt.left_up,
+             'pitch_rate': float(self.tilt.rates[0]), 'roll_rate': float(self.tilt.rates[1]), 'steer_measured': math.atan(0.36 * w / v) if v > 0.3 else 0.0, 'pose_age': 0.03, 'pose_sigma': 0.05,
              'lap_sin': 0.0, 'lap_cos': 0.0, **self.grip}
         s = {k: q for k, q in s.items() if k in inputs.NOW and inputs.NOW[k][0] not in self.drop}
         pose = None if 'map' in self.drop else (x - self.lr * math.cos(yaw), y - self.lr * math.sin(yaw), yaw)
         cars = [] if 'cars' in self.drop else None               # None: the driver finds them itself, as on the car
-        d = self.driver.tick(ego['scan'], self.angles, s, pose, cars, DT)
+        d = self.driver.tick(ego['scan'], self.angles, s, pose, cars, DT, seen)
         self.ticks += 1
         self.stops += d.stop is not None
         self.held[d.held_by] = self.held.get(d.held_by, 0) + 1
@@ -155,9 +173,25 @@ class MapRacer:
         return self.shaper.command(steer, speed, cap, measured_speed=ego['std_state'][3])
 
 
-def drive(job: dict, weights=None, table=None, coach=None) -> dict:
+class Aided:
+    """A rival on a course with ramps, with what its launch's ramps:=true gives it: a scan without the floor, and a limit."""
+
+    def __init__(self, me, plant, car, ramps, seed, on_map):
+        mode = ('full' if on_map else 'camera') if car == 'rb2' else ('map' if on_map else 'tilt')
+        self.me, self.support = me, ramp_trials.Support(mode, plant, ramps, seed)
+        self.step = 0
+
+    def command(self, ego, truth, others):
+        state = self.support(self.step, ego)
+        self.step += 1
+        steer, speed = self.me.command({**ego, 'scan': state.ranges}, truth, others)
+        return steer, min(speed, state.speed_limit)
+
+
+def drive(job: dict, weights=None, table=None, session=None) -> dict:
     """One run. job: settings, driver, track, floor, scale, seed, laps, and options for Neural. The car under test is car 0;
-    `rival` puts a slow map racer in front of it."""
+    `rival` puts a slow map racer in front of it: 2.5 m, or just past the first ramp's top with `behind_ramp`.
+    session: a practice session that watches the laps and moves the table and the top speed, as the car's node does."""
     car, laps = job.get('car', 'rb2'), job['laps']
     grip, sliding = venue_compare.FLOORS[job['floor']]
     root = Path(job['settings'])
@@ -167,29 +201,49 @@ def drive(job: dict, weights=None, table=None, coach=None) -> dict:
     cal = tune_sim.floor(car, grip, sliding)
     with venue_compare.settings_of(root / 'floors' / job['floor']):
         today = floor.for_car(car)
-        plant = rv.make_plant(_course(root, job['track']), n, job['seed'], calibration=cal, car_id=car, max_laps=laps + 1)
+        run = root / 'raw' / job['track'] / 'run'
+        marked = geometry.ramps_file(run / 'map.yaml')
+        ramps = tuple(geometry.load_ramps(marked)) if marked.exists() else ()
+        ground = Terrain(ramps, TerrainConfig(lidar_height=floor.LASER_Z[car], wall_height=job.get('wall_height', 0.30)))
+        plant = ramp_trials.make_plant(_course(root, job['track']), ground, job['seed'], car, n, laps + 1, cal)
         rows = np.loadtxt(line_dir / 'raceline_profiled.csv', delimiter=',', skiprows=1)[:, :2]
         seg = np.hypot(*(np.roll(rows, -1, axis=0) - rows).T)
         length = seg.sum()
         start = int(len(rows) * ((0.37 * job['seed']) % 1.0))
-        poses = np.array([_pose(rows, seg, start, 0.0 if k == 0 else 2.5, cal.lr) for k in range(n)])
+        gap = 2.5
+        if job.get('behind_ramp'):                                      # 3 m before the foot; the other car 0.6 m past the top
+            r = ramps[0]
+            u, v = r.local(rows[:, 0], rows[:, 1])
+            on = np.flatnonzero((u > 0) & (u < 0.3) & (np.abs(v) < r.width / 2))
+            start = int(on[0]) - int(3.0 / seg.mean())
+            gap = 3.0 + r.up + r.top + 0.6
+        poses = np.array([_pose(rows, seg, start, 0.0 if k == 0 else gap, cal.lr) for k in range(n)])
         obs, _ = plant.reset(poses)
         if job['scale'] != 1.0:
             plant.set_grip_scale(job['scale'])
         if job['driver'] == 'neural':
-            me = Neural(weights, plant, car, root / 'raw' / job['track'] / 'run', line_dir, today, job.get('max_speed', 5.0),
+            me = Neural(weights, plant, car, run, line_dir, today, job.get('max_speed', 5.0),
                         time_trial=rival is None, table=table, **job.get('options', {}))
         elif job['driver'] == 'gap follow':
             me = GapFollow(car, rival is None)
         else:
             me = MapRacer(car, line_dir)
+        if ramps and job['driver'] != 'neural':
+            me = Aided(me, plant, car, ramps, job['seed'], job['driver'] == 'map racer')
         other = MapRacer(car, line_dir) if n == 2 else None
         total, last, marks, splits = 0.0, None, [], None
         clear, slide, contact, passed, top, brake_used = math.inf, 0.0, False, False, 0.0, 0.0
-        s_other, last_other = 2.5, None
+        s_other, last_other = gap, None
         for step in range(int(job.get('timeout', 90.0) / DT)):
             truth = [np.asarray(plant.truth(k), dtype=float) for k in range(n)]
             commands = [me.command(obs['agent_0'], truth[0], truth[1:])]
+            if session is not None:
+                d = me.last
+                session.tick(step * DT, d.s, d.held_by, d.stop is not None)
+                if session.speed != me.driver.cfg.guard.max_speed:
+                    me.driver.with_speed(session.speed)
+                if session.finished:
+                    break
             if n == 2:
                 steer, speed = other.command(obs['agent_1'], truth[1], truth[:1])
                 commands.append((steer, speed * rival))

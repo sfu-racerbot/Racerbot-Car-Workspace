@@ -16,17 +16,23 @@ import numpy as np
 
 from neural_racer_train import common, learn, tracks
 
-for _rel in ('src/pure_pursuit', 'src/racerbot_car'):
+for _rel in ('src/pure_pursuit', 'src/racerbot_car', 'src/ramp_support', 'src/neural_racer'):
     if str(common.REPO / _rel) not in sys.path:
         sys.path.insert(0, str(common.REPO / _rel))
 
+from neural_racer.driver import ramps as slopes  # noqa: E402
 from pure_pursuit.min_time_line import CarPhysics, speed_profile  # noqa: E402
 from pure_pursuit.raceline_optimizer import optimize_minimum_curvature  # noqa: E402
+from ramp_support.geometry import as_array  # noqa: E402
 
 LINE_POINTS = 512                               # equally spaced round every lap, so a place is an index
 REFERENCE_GRIP = 3.0                            # m/s^2 the stored speeds are planned for; others scale by sqrt
 TIGHTEST = 0.92                                 # 1/m; car 1's steering holds 0.95 at the most
-COLUMNS = ('x', 'y', 'speed', 'curvature', 'left', 'right', 'slope', 'bank', 'go')       # go: planned acceleration / REFERENCE_GRIP
+# go: planned acceleration / REFERENCE_GRIP. most: m/s, faster than which a crest throws the car; ANY where there is none.
+COLUMNS = ('x', 'y', 'speed', 'curvature', 'left', 'right', 'slope', 'bank', 'go', 'most')
+ANY = 99.0
+RAMPS = tracks.RampGenConfig(height=(0.06, 0.30), top=(0.0, 1.2), min_radius=2.5, clear=1.0)
+WITH_RAMPS = 3                                  # every third made-up course has ramps, where it has the room
 FOLDED = tracks.TrackGenConfig(lap_min=14.0, lap_max=60.0, width_min=0.9, width_max=1.7, min_radius=0.92, max_obstacles=0,
                                min_free=0.85, max_extent=25.0)
 LOOPS = tracks.TrackGenConfig(max_obstacles=0)
@@ -116,7 +122,11 @@ def racing_line(spec: tracks.TrackSpec, wheelbase: float = 0.36) -> np.ndarray:
     left, right = _room(spec, xy)
     out = np.zeros((LINE_POINTS, len(COLUMNS)), dtype=np.float32)
     out[:, :2] = xy
-    out[:, 2] = np.interp(at, s, np.append(speed, speed[0]))
+    rows = as_array(spec.ramps)
+    ahead = np.roll(xy, -1, axis=0) - np.roll(xy, 1, axis=0)
+    out[:, 6], out[:, 7], most = slopes.along_line(rows, xy, np.arctan2(ahead[:, 1], ahead[:, 0]))
+    out[:, 2] = slopes.plan_speed(np.interp(at, s, np.append(speed, speed[0])), out[:, 6], most, s[-1] / LINE_POINTS, REFERENCE_GRIP)
+    out[:, 9] = np.minimum(most, ANY)
     out[:, 3] = np.interp(at, s, np.append(curvature, curvature[0]))
     out[:, 4], out[:, 5] = left, right
     step = s[-1] / LINE_POINTS
@@ -143,13 +153,22 @@ def make(job):
         else:
             if key >= learn.HELDOUT_SEED_BASE:
                 raise ValueError('held-out seed requested for training')
-            raster = tracks.rasterize(folded(key) if kind == 'folded' else tracks.generate(key, LOOPS))
+            spec = folded(key) if kind == 'folded' else tracks.generate(key, LOOPS)
+            if key % WITH_RAMPS == 0:
+                spec = tracks.with_ramps(spec, np.random.default_rng([key, 5]), RAMPS)
+            raster = tracks.rasterize(spec)
         line = racing_line(raster.spec)
         if kind != 'club' and np.abs(line[:, 3]).max() > TIGHTEST:
             return None                                              # car 1 could not steer it
         return f'{kind}:{key}', raster, line
     except RuntimeError:
         return None
+
+
+def entry(made) -> tuple:
+    """One course from make(), as load() gives it."""
+    name, raster, line = made
+    return name, raster.sdf, raster.origin, line, as_array(raster.spec.ramps)
 
 
 def build(jobs, workers: int = 0) -> list:
@@ -164,7 +183,7 @@ def build(jobs, workers: int = 0) -> list:
 def save(path, made: list) -> None:
     data = {'names': np.array([m[0] for m in made])}
     for k, (_, r, line) in enumerate(made):
-        data[f'sdf{k}'], data[f'line{k}'] = r.sdf.astype(np.float16), line
+        data[f'sdf{k}'], data[f'line{k}'], data[f'ramps{k}'] = r.sdf.astype(np.float16), line, as_array(r.spec.ramps)
         data[f'meta{k}'] = np.array([r.origin[0], r.origin[1], r.resolution, r.lap_length])
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -172,9 +191,9 @@ def save(path, made: list) -> None:
 
 
 def load(path) -> list:
-    """[(name, sdf, origin, line)]"""
+    """[(name, sdf, origin, line, ramps)]"""
     with np.load(path) as z:
-        return [(str(n), z[f'sdf{k}'], tuple(z[f'meta{k}'][:2]), z[f'line{k}']) for k, n in enumerate(z['names'])]
+        return [(str(n), z[f'sdf{k}'], tuple(z[f'meta{k}'][:2]), z[f'line{k}'], z[f'ramps{k}']) for k, n in enumerate(z['names'])]
 
 
 def main(argv=None) -> int:

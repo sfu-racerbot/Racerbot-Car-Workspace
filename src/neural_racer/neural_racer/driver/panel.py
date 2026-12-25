@@ -36,8 +36,3 @@ class Panel:
 
     def age(self, name: str, t: float) -> float:
         return t - self.values[name][1] if name in self.values else math.inf
-
-
-def tilt(ax: float, ay: float, az: float) -> tuple:
-    """(pitch, roll) in rad from an accelerometer at rest or in steady motion. Nose up is a positive pitch."""
-    return math.atan2(ax, math.hypot(ay, az)), math.atan2(ay, az)

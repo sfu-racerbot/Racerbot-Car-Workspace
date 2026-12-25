@@ -14,14 +14,15 @@ from pathlib import Path
 
 import numpy as np
 
-from neural_racer_train.driver import race
+from neural_racer_train.driver import race, world
 
 FLOORS = ('low_sliding', 'usual_sliding', 'usual_sharp', 'grippy_sliding')
 SCALES = (0.85, 1.0, 1.15)                      # the floor against what the tuner measured
 RIVALS = ('gap follow', 'map racer')
 # Inputs taken away for a whole run, one set at a time. LiDAR and wheel speed are not here: losing those stops the car.
 LOST = {'no map or position': ('map',), 'no IMU': ('vesc_imu', 'bno_imu', 'tilt'), 'no floor measurement': ('grip',),
-        'no steering feedback': ('steer_measured', 'servo'), 'no car tracker': ('cars',)}
+        'no steering feedback': ('steer_measured', 'servo'), 'no car tracker': ('cars',),
+        'no depth camera': ('depth',)}
 RULES = {
     'alone': 'finishes every start on every floor with no touch, at least two courses it never trained on included',
     'pace': 'on every course its flying lap is no slower than the quicker of gap follow and the map racer (1% allowed)',
@@ -29,6 +30,8 @@ RULES = {
     'lost_input': 'no touch, and no stop, with any one kind of input missing for the whole run',
     'traffic': 'no touch behind or beside a slower car, and it passes at least as often as gap follow',
     'ladder': 'no touch at every step of the speed ladder',
+    'ramps': 'over ramps marked on the map: finishes every start with no touch. With a car stopped just past the top, no touch\n'
+             '    either, on a car with a depth camera; one without cannot see it, and its number is only reported',
     'guard': 'the emergency brake steps in on under 1% of ticks when alone',
 }
 
@@ -39,7 +42,15 @@ def plan(settings: Path, model: Path, car: str, seeds: int = 3) -> list:
         return dict(settings=str(settings), model=str(model) if driver == 'neural' else None, driver=driver, track=track, floor=floor,
                     scale=scale, seed=seed, laps=3, car=car, rival=None, max_speed=6.0, **more)
     out = []
-    for track in race.tracks_in(settings):
+    tracks = race.tracks_in(settings)
+    for track in (t for t in tracks if t.startswith('ramp_')):
+        for floor in FLOORS:
+            for seed in range(1, seeds + 1):
+                out += [('ramps', job(d, track, floor, 1.0, seed)) for d in ('neural', *RIVALS)]
+        for seed in range(1, 2 * seeds + 1):
+            stopped = {'rival': 0.0, 'behind_ramp': True, 'timeout': 20.0}
+            out.append(('ramps: car behind the top', {**job('neural', track, 'usual_sliding', seed=seed), **stopped}))
+    for track in (t for t in tracks if not t.startswith('ramp_')):
         for floor in FLOORS:
             for scale in SCALES:
                 for seed in range(1, seeds + 1):
@@ -68,10 +79,14 @@ def judge(rows) -> dict:
 
     def where(j):
         return f"{j['track']}, {j['floor']} x{j['scale']}, start {j['seed']}"
-    for rule in ('alone', 'wrong_grip', 'ladder', 'lost_input', 'traffic'):
+    for rule in ('alone', 'wrong_grip', 'ladder', 'lost_input', 'traffic', 'ramps'):
         runs = mine(rule)
-        bad = [(j, r) for j, r in runs if (r['contact'] if rule == 'traffic' else not done(j, r))]
+        bad = [(j, r) for j, r in runs if (r['contact'] if j.get('rival') is not None else not done(j, r))]
         numbers[rule] = {'runs': len(runs), 'failed': len(bad)}
+        if rule == 'ramps':                                             # reported for car 1, and only counted for a car that can see it
+            behind = [x for x in bad if x[0].get('behind_ramp')]
+            numbers[rule]['touched a car behind the top'] = len(behind)
+            bad = [x for x in bad if x[0]['car'] in world.HAS_DEPTH or not x[0].get('behind_ramp')]
         if not runs:
             problems.append(f'{rule}: nothing was run')
         elif bad:

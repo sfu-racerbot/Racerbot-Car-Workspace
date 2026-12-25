@@ -1,11 +1,14 @@
-"""What the course map's ramps do to the car: which beams hit the floor, and how fast the line may be. No ROS.
+"""What tilting does to the LiDAR, and what the course map's ramps do to the car. No ROS.
 
 A LiDAR 11 cm up sees a ramp as a wall across the track, and from the ramp it looks over the real walls. The map knows
 where every ramp is (ramp_support, <map>_ramps.yaml), so from the car's place each beam's meeting with the ground can be
 worked out. Those beams are marked as floor for the network, and the guard does not brake for them. Anything that reads
 clearly nearer than the ground does is still something in the way.
 
-Without a ramp file, or without a position, nothing here applies and the guard treats a ramp as a wall: the car stops.
+The body also leans out of a corner, about a degree for each m/s^2 (docs/ramps.md). In a hard turn the beams on the
+outside come down on a flat floor from a metre or so, and those on the inside pass over the wall.
+
+Without a map position nothing here applies, and without a ramp file the guard treats a ramp as a wall: the car stops.
 Ramps are ramp_support.geometry.as_array rows: x, y, cos, sin, up, top, down, height, half width.
 """
 import math
@@ -14,8 +17,9 @@ import numpy as np
 
 G = 9.81
 WALL_HEIGHT = 0.30                              # m: a beam higher than this over the ground has passed over the wall
-FLOOR_NEARER, FLOOR_FURTHER = 0.75, 1.30        # a beam that reads within these shares of its floor distance is floor
-FLOOR_SLACK = 0.10                              # m more, each way
+LEAN, LEAN_MOST = math.radians(1.0), math.radians(5.5)      # rad per m/s^2 of cornering, and where it stops
+FLOOR_SHARE, FLOOR_SLACK = 0.15, 0.15           # a beam that reads this close to its floor distance (share or m) is floor
+BEFORE_WALL = 0.15                              # m: a wall this close behind the floor's place is taken for the return
 JUMP_PLANNED, JUMP_MOST = 0.15, 0.50            # m the wheels may leave the ground for after a crest: planned, and at the most
 
 
@@ -33,8 +37,23 @@ def _local(ramps, x, y):
     return r[2] * dx + r[3] * dy, -r[3] * dx + r[2] * dy, r
 
 
+def lean(speed: float, yaw_rate: float) -> float:
+    """How far the body leans, left side up, while it corners."""
+    return min(max(LEAN * speed * yaw_rate, -LEAN_MOST), LEAN_MOST)
+
+
+def _within(ramps, x: float, y: float, reach: float) -> bool:
+    """Whether any ramp comes within `reach` m of a map point."""
+    if len(ramps) == 0:
+        return False
+    u, v, r = _local(ramps, x, y)
+    return bool(np.any((u > -reach) & (u < r[4] + r[5] + r[6] + reach) & (np.abs(v) < r[8] + reach)))
+
+
 def attitude(ramps, x: float, y: float, yaw: float, wheelbase: float, track: float = 0.23):
     """(height of the rear axle, nose up, left up) of a car standing with its rear axle at (x, y)."""
+    if not _within(ramps, x, y, 1.0):
+        return 0.0, 0.0, 0.0
     c, s, nose = math.cos(yaw), math.sin(yaw), 0.0
     for _ in range(3):
         ahead = wheelbase * math.cos(nose)
@@ -45,12 +64,17 @@ def attitude(ramps, x: float, y: float, yaw: float, wheelbase: float, track: flo
     return (rl + rr) / 2, nose, math.atan2((fl + rl - fr - rr) / 2, track)
 
 
-def look(ramps, walls, x: float, y: float, yaw: float, angles, laser_x: float, laser_z: float, wheelbase: float, reach: float):
-    """(what the LiDAR should read, distance to the ground or inf), one per beam, from the rear axle's place on the map.
+def look(ramps, walls, x: float, y: float, yaw: float, angles, laser_x: float, laser_z: float, wheelbase: float, reach: float,
+         leaning: float = 0.0):
+    """(what the LiDAR should read, distance to the ground or inf, both per beam; nose up) from the rear axle's place on the map.
 
+    leaning: from lean().
     walls: the flat map's reading for the same beams (MapView.expected_scan). A beam that passes over its wall reads `reach`.
     """
     z0, nose, left = attitude(ramps, x, y, yaw, wheelbase)
+    left += leaning
+    if not _within(ramps, x, y, reach):                                  # too far off to be seen
+        ramps = ramps[:0]
     a = np.asarray(angles, dtype=float)
     # Slope of each beam: metres up per metre along the map, for a car nose up and left side up.
     rise = np.cos(a) * math.sin(nose) + np.sin(a) * math.cos(nose) * math.sin(left)
@@ -59,11 +83,15 @@ def look(ramps, walls, x: float, y: float, yaw: float, angles, laser_x: float, l
     ox, oy = x + ahead * math.cos(yaw), y + ahead * math.sin(yaw)
     oz = z0 + laser_x * math.sin(nose) + laser_z * math.cos(nose)
     c, s = np.cos(yaw + a), np.sin(yaw + a)
-    ground = _ground(ramps, ox, oy, oz, c, s, rise)
     walls = np.asarray(walls, dtype=float)
-    over = oz + rise * walls > height(ramps, ox + walls * c, oy + walls * s) + WALL_HEIGHT
-    seen = np.minimum(np.where(over, reach, walls), ground)
-    return np.minimum(seen, reach), np.where(ground < np.where(over, reach, walls), ground, np.inf)
+    if len(ramps) == 0:
+        ground = np.where(rise < -1e-9, -oz / np.minimum(rise, -1e-9), np.inf)
+        over = oz + rise * walls > WALL_HEIGHT
+    else:
+        ground = _ground(ramps, ox, oy, oz, c, s, rise)
+        over = oz + rise * walls > height(ramps, ox + walls * c, oy + walls * s) + WALL_HEIGHT
+    walls = np.where(over, reach, walls)
+    return np.minimum(np.minimum(walls, ground), reach), np.where(ground < walls - BEFORE_WALL, ground, np.inf), nose
 
 
 def _ground(ramps, x0, y0, z0, c, s, m):
@@ -87,8 +115,8 @@ def _ground(ramps, x0, y0, z0, c, s, m):
 def is_floor(ranges, valid, ground):
     """(beams,) bool: a return that is where the ground is."""
     with np.errstate(invalid='ignore'):
-        return np.asarray(valid, dtype=bool) & np.isfinite(ground) & (ranges > FLOOR_NEARER * ground - FLOOR_SLACK) & (
-            ranges < FLOOR_FURTHER * ground + FLOOR_SLACK)
+        return np.asarray(valid, dtype=bool) & np.isfinite(ground) & (np.abs(ranges - ground) < np.maximum(
+            FLOOR_SHARE * ground, FLOOR_SLACK))
 
 
 def along_line(ramps, xy, heading):

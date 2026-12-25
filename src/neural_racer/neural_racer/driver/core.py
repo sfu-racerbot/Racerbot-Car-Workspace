@@ -10,12 +10,15 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
+from neural_racer.driver import camera as cameras
 from neural_racer.driver import guard, inputs, ramps
 from neural_racer.driver.network import Network
 from neural_racer.driver.others import Finder
 
 AGREE_M = 0.30                                  # m a beam may differ from the map before it counts as a mismatch
 MISMATCH = 0.25                                 # share of beams that see through a mapped wall before the map is dropped
+TILTED = 0.03                                   # rad of nose up or lean beyond which the scan can't judge the map
+UNSEEN_CREST = 1.0                              # m/s over a mapped ramp when other cars may be behind it and no camera looks
 MAP_TICKS = 8                                   # ticks in a row it takes to drop the map; four times as many to take it back
 
 
@@ -65,10 +68,10 @@ class Driver:
         self.reset()
         return Decision(0.0, 0.0, why, 'stop')
 
-    def tick(self, ranges, angles, scalars: dict, pose=None, cars=None, dt: float = inputs.TICK, floor=None, depth=None,
-             colour=None) -> Decision:
+    def tick(self, ranges, angles, scalars: dict, pose=None, cars=None, dt: float = inputs.TICK, camera=None, colour=None) -> Decision:
         """scalars: SI values by inputs.NOW name; leave out what is missing or old. pose: (x, y, yaw) of the rear axle.
-        cars: from another tracker, as inputs.CARS dicts; None uses the driver's own, which needs the map."""
+        cars: from another tracker, as inputs.CARS dicts; None uses the driver's own, which needs the map.
+        camera: what Camera.look gave, or None."""
         self.clock += dt
         try:
             binned, seen = inputs.bin_scan(ranges, angles, self.cfg.range_min, self.cfg.range_max)
@@ -85,18 +88,18 @@ class Driver:
         values = {k: v for k, v in scalars.items() if v is not None and math.isfinite(v)}
         values.update(prev_steer=self.prev[0], prev_speed=self.prev[1], v_cap=g.max_speed, steer_limit=g.steer_limit,
                       cars_possible=0.0 if self.cfg.time_trial else 1.0)
-        signals = inputs.Signals(binned, seen, values, floor=floor, cars=None if self.cfg.time_trial else cars, depth=depth,
-                                 colour=colour)
+        signals = inputs.Signals(binned, seen, values, cars=None if self.cfg.time_trial else cars, colour=colour)
+        if camera is not None:
+            signals.depth, values['depth_age'] = camera[0], camera[1]
         near = s0 = floor_beams = None
         if pose is not None and self.view is not None and all(math.isfinite(v) for v in pose):
-            expected, ground, nose = self.view.expected(*pose, g)
-            if self._map_agrees(expected, binned, seen, abs(nose) > 0.02):
+            leaning = ramps.lean(speed, values.get('bno_gyro_z', values.get('vesc_gyro_z', 0.0)))
+            expected, ground, nose = self.view.expected(*pose, g, leaning)
+            if self._map_agrees(expected, binned, seen, max(abs(nose), abs(leaning)) > TILTED):
                 signals.map_ranges = expected
-                clear = seen
-                if ground is not None:
-                    on_floor = ramps.is_floor(binned, seen, ground)
-                    signals.floor, clear = on_floor.astype(np.float32), seen * ~on_floor
-                    floor_beams = ground
+                on_floor = ramps.is_floor(binned, seen, ground)
+                signals.floor, clear = on_floor.astype(np.float32), seen * ~on_floor
+                floor_beams = ground
                 if self.finder is not None and cars is None:
                     signals.cars = self.finder.look(self.clock, pose, binned, clear, expected, g.laser_x)
                 if self.line is not None:
@@ -122,6 +125,8 @@ class Driver:
         if floor_beams is not None:
             k = np.clip((at + inputs.FOV / 2) / inputs.FOV * inputs.N_BINS, 0, inputs.N_BINS - 1).astype(int)
             floor_beams = ramps.is_floor(raw, good, floor_beams[k])
+        if near is not None and not self.cfg.time_trial:
+            g, raw, good, floor_beams = self._behind_crests(g, speed, near, camera, raw, good, at, floor_beams)
         v = guard.check(g, out.steering, out.speed, self.prev[0], speed, raw, good, at, dt, near, self.prev[1], floor_beams)
         if v.stop:
             return self._stop(v.stop)
@@ -130,11 +135,28 @@ class Driver:
         return Decision(v.steering, v.speed, None, v.held_by, missing, signals.map_ranges is not None,
                         (out.steering, out.speed), s0)
 
+    def _behind_crests(self, g, speed, near, camera, raw, good, at, floor):
+        """Near a mapped ramp the LiDAR looks into the slope or over a car behind it. When there may be one, go no faster than
+        the camera has seen the ground free for, and take what it sees standing there into the scan. Without a camera, crawl."""
+        need = speed * g.brake_delay + speed ** 2 / (2 * g.brake) + 1.5
+        ahead = near[:max(int(need / 0.2), 1)]
+        if not (np.any(ahead[:, 3]) or np.isfinite(ahead[:, 4]).any()):
+            return g, raw, good, floor
+        limit = UNSEEN_CREST
+        if camera is not None:
+            view = camera[2]()
+            stands = cameras.stands_at(view, at)
+            there = stands < raw - 0.25
+            raw, good, floor = np.where(there, np.maximum(stands, 0.05), raw), good | there, floor & ~there
+            brake = max(g.brake + ramps.G * min(float(ahead[:, 3].min()), 0.0), 0.5)
+            limit = max(cameras.stopping_speed(cameras.seen_ahead(view), brake, g.brake_delay), 0.0)
+        return (replace(g, max_speed=limit) if limit < g.max_speed else g), raw, good, floor
+
     def _map_agrees(self, expected, binned, seen, tilted: bool = False) -> bool:
         """Whether the LiDAR fits the map from here. A beam that reads nearer may be a car or a person, and says nothing in
         a race; one that reads through a mapped wall can only mean a wrong place or a changed track. In a time trial
-        nothing else should be on the course, so nearer beams count as well, at half the weight. On a ramp a small error in
-        the tilt sends beams over the walls or under them, so the last answer stands there."""
+        nothing else should be on the course, so nearer beams count as well, at half the weight. While the car tilts,
+        a small error sends beams over the walls or into the floor, so the last answer stands."""
         if tilted:
             return self.bad_map < MAP_TICKS
         use = (seen > 0) & (expected < inputs.R_MAX - 1.0)

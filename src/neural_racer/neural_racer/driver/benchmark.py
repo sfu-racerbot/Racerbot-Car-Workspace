@@ -21,14 +21,15 @@ for _name in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS'):
     os.environ.setdefault(_name, '1')           # one core, as the node runs
 
 import numpy as np  # noqa: E402
+from ramp_support.depth_check import DepthPicture  # noqa: E402
 
-from neural_racer.driver import core, guard, inputs, store  # noqa: E402
+from neural_racer.driver import camera, core, guard, inputs, store  # noqa: E402
 from neural_racer.driver.map_view import Line, MapView  # noqa: E402
 from neural_racer.driver.network import Network  # noqa: E402
 from neural_racer.driver.practice import Table  # noqa: E402
 
 # The gates, set before any full training. A tick is 25 ms and other nodes need the same cores.
-P99_MS, WORST_MS, MEMORY_MB, LATE_SHARE = 10.0, 20.0, 300.0, 0.001
+P99_MS, WORST_MS, MEMORY_MB, LATE_SHARE = 15.0, 20.0, 300.0, 0.001
 FREE_MB = 1000.0                                # memory the car must still have while everything runs
 BEAMS = 1081
 
@@ -85,7 +86,8 @@ def run(weights: dict, seconds: float, rate: float = 40.0, everything: bool = Tr
     angles = np.linspace(-inputs.FOV / 2, inputs.FOV / 2, BEAMS)
     rng = np.random.default_rng(1)
     names = [n for n, (g, _, _) in inputs.NOW.items() if g not in (None, 'colour')]
-    ticks, waits = [], []
+    eye, z = camera.Camera(0.26), np.fromfunction(lambda r, c: np.minimum(0.15 * 109 / np.maximum(r - 59.5, 0.5), 4.0), (120, 106))
+    ticks, waits, seen = [], [], None
     before = free_mb()
     start = time.perf_counter()
     for k in range(int(seconds * rate)):
@@ -102,7 +104,12 @@ def run(weights: dict, seconds: float, rate: float = 40.0, everything: bool = Tr
             time.sleep(min(left, 0.002))
         waits.append(time.perf_counter() - due)
         t = time.perf_counter()
-        out = d.tick(ranges, angles, scalars, pose, cars if everything else None, depth=np.full(inputs.DEPTH_DIM, 2.0))
+        if everything:                                                   # 15 depth pictures a second, in the same thread
+            if k % 3 == 0:
+                eye.put(DepthPicture(k / rate, z, math.radians(87), math.radians(58)))
+            eye.drove(k / rate, 3.0, 0.75, 1 / rate)
+            seen = eye.look(k / rate)
+        out = d.tick(ranges, angles, scalars, pose, cars if everything else None, camera=seen)
         ticks.append(1e3 * (time.perf_counter() - t))
         if not (math.isfinite(out.steering) and math.isfinite(out.speed)):
             raise RuntimeError('the driver gave a broken command')

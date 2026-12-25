@@ -37,6 +37,7 @@ class Floor:
 
 
 # gap_follow.yaml's own numbers: 2.5 m/s^2 in corners before the guard's share, 3.0 braking, 0.25 s.
+LASER_Z = {'rb1': 0.14, 'rb2': 0.11}            # m above the floor: car 1 by tape, car 2 from its documentation (docs/ramps.md)
 NONE = Floor(2.5 / GUARD_SHARE, 2.5 / GUARD_SHARE, 3.0 / BRAKE_SHARE, 0.25, 0.075, measured=False)
 
 

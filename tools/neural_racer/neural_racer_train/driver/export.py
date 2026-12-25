@@ -21,7 +21,8 @@ def weights(state: dict) -> dict:
 
 def golden(state: dict, count: int = 64) -> dict:
     """Inputs from real simulated driving and PyTorch's own commands for them, for the car to check itself against."""
-    library = [(m[0], m[1].sdf, m[1].origin, m[2]) for m in courses.build([('folded', s) for s in range(6, 12)])[:2]]
+    made = courses.build([('folded', s) for s in range(6, 18)])
+    library = [courses.entry(m) for m in sorted(made, key=lambda m: -len(m[1].spec.ramps))[:2]]                  # ramps as well
     w = world.World(count // 4, 3, library, world.WorldConfig(cars=('rb1', 'rb2')), seed=17)
     model = net.DriverNet()
     model.load_state_dict(state)

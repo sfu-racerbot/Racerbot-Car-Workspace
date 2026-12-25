@@ -13,14 +13,16 @@ import yaml
 torch = pytest.importorskip('torch')
 
 from neural_racer_train import driver_eval, driver_train  # noqa: E402
-from neural_racer_train.driver import courses, gate, setup_file, train, world  # noqa: E402
+from neural_racer_train.driver import courses, gate, race, setup_file, train, world  # noqa: E402
 
 SETUP = Path(__file__).resolve().parents[1] / 'driver_training.yaml'
 
 
 @pytest.fixture(scope='module')
 def library():
-    return [(m[0], m[1].sdf, m[1].origin, m[2]) for m in courses.build([('folded', s) for s in (6, 7, 8)]) if m]
+    found = [courses.entry(m) for m in courses.build([('folded', s) for s in (30, 1, 5)])]
+    assert len(found) == 3 and len(found[0][4])                         # one with a ramp
+    return found
 
 
 def config(**changes):
@@ -103,7 +105,7 @@ def test_training_refuses_an_unsigned_setup_and_runs_a_signed_one(tmp_path, libr
     d['train'].update(envs=8, cars=3, horizon=8, steps=256, batch=64)
     path = tmp_path / 's.yaml'
     lib = tmp_path / 'c.npz'
-    courses.save(lib, [m for m in courses.build([('folded', 6)]) if m])
+    courses.save(lib, [m for m in courses.build([('folded', 5)]) if m])
     args = ['--setup', str(path), '--run-dir', str(tmp_path / 'run'), '--courses', str(lib), '--archive', str(tmp_path / 'a'), '--device', 'cpu']
     for name in (None, '', '  '):
         d['signed_off_by'] = name
@@ -132,18 +134,25 @@ def test_a_wrong_setup_is_refused(tmp_path, change, match):
 
 # --- the pass rules -----------------------------------------------------------------------------------------------------------
 
-def perfect():
+@pytest.fixture
+def settings(tmp_path):
+    """What prepare.py leaves for a car: the club's courses, a made-up one and one with a ramp."""
+    (tmp_path / 'tracks.json').write_text(json.dumps({'race': [*race.TRACKS, 'made_1', 'ramp_2']}))
+    return tmp_path
+
+
+def perfect(settings, car='rb2'):
     """Results for every run of the gate in which the network is a little better everywhere."""
     rows = []
-    for rule, job in gate.plan(Path('/s'), Path('/m/abc'), 'rb2', seeds=2):
+    for rule, job in gate.plan(settings, Path('/m/abc'), car, seeds=2):
         lap = 9.8 if job['driver'] == 'neural' else 10.0
         rows.append((rule, job, {'laps': [lap + 0.5] + [lap] * (job['laps'] - 1), 'contact': False, 'passed': job['driver'] == 'neural',
                                  'held': {'network': 0.995, 'brake': 0.005}}))
     return rows
 
 
-def test_the_gate_passes_a_driver_that_meets_every_rule():
-    assert gate.judge(perfect())['problems'] == []
+def test_the_gate_passes_a_driver_that_meets_every_rule(settings):
+    assert gate.judge(perfect(settings))['problems'] == []
 
 
 def _first(rows, rule, driver='neural', **match):
@@ -157,31 +166,42 @@ def _first(rows, rule, driver='neural', **match):
     ('lost_input', lambda rows: _first(rows, 'lost_input').update(laps=[])),
     ('ladder', lambda rows: _first(rows, 'ladder', max_speed=1.0).update(laps=[])),
     ('traffic', lambda rows: _first(rows, 'traffic').update(contact=True)),
+    ('ramps', lambda rows: _first(rows, 'ramps', rival=None).update(laps=[9.0])),
+    ('ramps', lambda rows: _first(rows, 'ramps', rival=0.0).update(contact=True)),
+    ('alone', lambda rows: [j.update(track='course_2026_10_30_scans') for k, j, r in rows if j['track'] == 'made_1']),
     ('traffic', lambda rows: [r.update(passed=False) for k, j, r in rows if k == 'traffic' and j['driver'] == 'neural'] and
      _first(rows, 'traffic', 'gap follow').update(passed=True)),
     ('pace', lambda rows: [r.update(laps=[10.6, 10.2, 10.2]) for k, j, r in rows if k == 'alone' and j['driver'] == 'neural'
                            and j['track'] == 'car2_course_2026_11_11']),
     ('guard', lambda rows: [r.update(held={'brake': 0.03}) for k, j, r in rows if k == 'alone' and j['driver'] == 'neural']),
 ])
-def test_breaking_one_rule_fails_that_rule_alone(rule, spoil):
-    rows = perfect()
+def test_breaking_one_rule_fails_that_rule_alone(rule, spoil, settings):
+    rows = perfect(settings)
     spoil(rows)
     problems = gate.judge(rows)['problems']
     assert len(problems) == 1 and problems[0].startswith(rule), problems
 
 
-def test_runs_that_did_not_start_are_never_a_pass():
-    rows = perfect()
+def test_a_car_behind_a_ramp_counts_only_for_a_car_that_can_see_it(settings):
+    for car, failed in (('rb2', 1), ('rb1', 0)):
+        rows = perfect(settings, car)
+        _first(rows, 'ramps', rival=0.0).update(contact=True)
+        report = gate.judge(rows)
+        assert len(report['problems']) == failed and report['numbers']['ramps']['touched a car behind the top'] == 1
+
+
+def test_runs_that_did_not_start_are_never_a_pass(settings):
+    rows = perfect(settings)
     rows[0][2]['error'] = 'no line'
     assert any('did not start' in p for p in gate.judge(rows)['problems'])
     assert len(gate.judge([])['problems']) >= 6
 
 
-def test_the_gate_races_the_held_out_course_and_takes_each_input_away():
-    plan = gate.plan(Path('/s'), Path('/m'), 'rb1')
+def test_the_gate_races_the_held_out_course_and_takes_each_input_away(settings):
+    plan = gate.plan(settings, Path('/m'), 'rb1')
     assert any(j['track'] == 'car2_course_2026_11_11' for _, j in plan)
     dropped = {g for _, j in plan for g in j.get('options', {}).get('drop', ())}
-    assert dropped == {'map', 'vesc_imu', 'bno_imu', 'tilt', 'grip', 'steer_measured', 'servo', 'cars'}
+    assert dropped == {'map', 'vesc_imu', 'bno_imu', 'tilt', 'grip', 'steer_measured', 'servo', 'cars', 'depth'}
     starts = {}
     for k, j in plan:
         if k == 'alone':
@@ -199,6 +219,6 @@ def test_the_best_snapshot_finishes_most_and_then_is_quickest(tmp_path):
     assert driver_eval.score([(job, hit), (job, {'error': 'x'}), (job, {**good, 'laps': [5.0]})])['finished'] == 0
 
 
-def test_the_past_does_not_leak_between_two_setups():
-    a, b = perfect(), copy.deepcopy(perfect())
+def test_the_past_does_not_leak_between_two_setups(settings):
+    a, b = perfect(settings), copy.deepcopy(perfect(settings))
     assert json.dumps(gate.judge(a), default=str) == json.dumps(gate.judge(b), default=str)

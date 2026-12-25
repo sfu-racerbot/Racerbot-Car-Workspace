@@ -8,7 +8,7 @@ from neural_racer.driver import inputs
 
 # Inputs that have a place but nothing to learn from yet. Their first-layer weights start at zero and, with the
 # input at zero all through training, stay there: plugging the sensor in changes nothing until it is trained.
-UNTRAINED_GROUPS = ('motor', 'motor_heat', 'battery', 'race', 'depth', 'colour')
+UNTRAINED_GROUPS = ('motor', 'motor_heat', 'battery', 'race', 'colour')
 UNTRAINED_HISTORY = ('motor_current',)
 
 

@@ -5,9 +5,9 @@ a box or a person reads nearer. So the network is told directly what is not part
 map's own ramp file, and change what the LiDAR should read (ramps.py).
 """
 import math
-from pathlib import Path
 
 import numpy as np
+from ramp_support import geometry
 from scipy import ndimage
 
 from neural_racer.driver import inputs, ramps as slopes
@@ -16,16 +16,14 @@ from neural_racer.preview import free_widths, GridMap
 CAST_STEPS = 24
 TURN = 240                                      # headings in the looked-up table: one for each 1.5 degree bin
 BIN = inputs.FOV / inputs.N_BINS
+BEND = 0.15                                     # m each side of a point that its curvature is measured over
 HIT = 0.03                                      # m from a wall that counts as reaching it
 
 
 def load_ramps(map_yaml):
     """The course's ramps as ramp_support rows, or None for a flat one. A ramp file that cannot be read raises."""
-    path = Path(map_yaml).with_name(f'{Path(map_yaml).stem.removesuffix("_map")}_ramps.yaml')
-    if not path.exists():
-        return None
-    from ramp_support import geometry
-    return geometry.as_array(geometry.load_ramps(path))
+    path = geometry.ramps_file(map_yaml)
+    return geometry.as_array(geometry.load_ramps(path)) if path.exists() else None
 
 
 class MapView:
@@ -42,7 +40,7 @@ class MapView:
         self.res, self.ox, self.oy = float(resolution), float(origin_x), float(origin_y)
         self.angles = inputs.bin_angles()
         self.table = self.row_of = None
-        self.ramps = None if ramps is None or len(ramps) == 0 else np.asarray(ramps, dtype=np.float64)
+        self.ramps = np.zeros((0, 9)) if ramps is None else np.asarray(ramps, dtype=np.float64).reshape(-1, 9)
 
     @classmethod
     def from_yaml(cls, path) -> 'MapView':
@@ -67,13 +65,11 @@ class MapView:
         a = yaw + self.angles
         return self._cast(x0, y0, np.cos(a), np.sin(a))
 
-    def expected(self, x: float, y: float, yaw: float, cfg):
-        """(expected_scan with the ramps in it, distance to the ground for each bin, nose up). The last two None when flat."""
+    def expected(self, x: float, y: float, yaw: float, cfg, leaning: float = 0.0):
+        """(expected_scan of a car that tilts, distance to the ground for each bin or inf, nose up)."""
         walls = self.expected_scan(x, y, yaw, cfg.laser_x)
-        if self.ramps is None:
-            return walls, None, 0.0
-        seen, ground = slopes.look(self.ramps, walls, x, y, yaw, self.angles, cfg.laser_x, cfg.laser_z, cfg.wheelbase, inputs.R_MAX)
-        return seen, ground, slopes.attitude(self.ramps, x, y, yaw, cfg.wheelbase)[1]
+        return slopes.look(self.ramps, walls, x, y, yaw, self.angles, cfg.laser_x, cfg.laser_z, cfg.wheelbase,
+                           inputs.R_MAX, leaning)
 
     def prepare(self, xy, reach: float = 1.5, most: int = 60000) -> int:
         """Work out every scan near the racing line once, at launch, so that a tick only looks one up (2% of the time a
@@ -124,22 +120,19 @@ class Line:
         seg = np.hypot(*(np.roll(xy, -1, axis=0) - xy).T)
         self.length = float(seg.sum())
         self.s = np.concatenate([[0.0], np.cumsum(seg)])
-        t = np.roll(xy, -1, axis=0) - np.roll(xy, 1, axis=0)
-        heading = np.unwrap(np.arctan2(t[:, 1], t[:, 0]))
-        turn = heading[0] + 2 * math.pi * round((math.atan2(*t[0][::-1]) + self._winding(t) - heading[0]) / (2 * math.pi))
-        curvature = np.gradient(np.concatenate([heading, [turn]]))[:-1] / np.maximum(seg, 1e-6)
+        # Over 15 cm to each side at least: a file with closer points is a chain of straight bits, with all its bend in the joints.
+        k = min(max(1, round(BEND / (self.length / len(xy)))), len(xy) // 4)
+        t = np.roll(xy, -k, axis=0) - np.roll(xy, k, axis=0)
+        heading = np.arctan2(t[:, 1], t[:, 0])
+        turned = (np.roll(heading, -k) - np.roll(heading, k) + math.pi) % (2 * math.pi) - math.pi
+        curvature = turned / sum(np.roll(seg, j) for j in range(-k + 1, k + 1))
         self.xy = xy
-        slope, bank, most = slopes.along_line([] if ramps is None else ramps, xy, np.arctan2(t[:, 1], t[:, 0]))
+        slope, bank, most = slopes.along_line(np.zeros((0, 9)) if ramps is None else ramps, xy, np.arctan2(t[:, 1], t[:, 0]))
         speed = slopes.plan_speed(cols[0], slope, most, seg, brake)
         self.table = np.column_stack([xy, speed, curvature, cols[1], cols[2], slope, bank])                  # the order of LINE
         self.most = np.append(most, most[0])                         # m/s: faster than this, a crest throws the car
         self.table = np.vstack([self.table, self.table[:1]])
         self.hint = None
-
-    @staticmethod
-    def _winding(t):
-        a = np.arctan2(t[:, 1], t[:, 0])
-        return float(np.sum((np.diff(np.append(a, a[0])) + math.pi) % (2 * math.pi) - math.pi))
 
     @classmethod
     def load(cls, csv_path, view: MapView, brake: float = 3.0):

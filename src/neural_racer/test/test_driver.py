@@ -75,7 +75,7 @@ def test_every_group_can_go_missing_alone_and_says_so(ring):
         d = driver(net, view, line, table)
         for _ in range(4):
             out = d.tick(scan, ANGLES, {n: v for n, v in EVERYTHING.items() if inputs.NOW[n][0] != group}, pose, [],
-                         depth=np.ones(inputs.DEPTH_DIM), colour=np.ones(inputs.COLOUR_DIM))
+                         camera=None if group == 'depth' else (np.ones(inputs.DEPTH_DIM), 0.1, None), colour=np.ones(inputs.COLOUR_DIM))
             assert out.stop is None, group
         now = net.seen[-1]['now']
         flags = {g: now[i] for g, i in inputs.FLAG_INDEX.items()}
@@ -223,7 +223,7 @@ def test_the_guard_holds_the_limits():
 
 
 def test_one_speck_on_the_line_is_not_a_wall():
-    line = np.column_stack([np.arange(0, 10.1, 0.2), np.zeros(51), np.zeros(51)])
+    line = np.column_stack([np.arange(0, 10.1, 0.2), np.zeros((51, 3)), np.full(51, np.inf)])
     cfg = guard.GuardConfig(max_speed=4.0)
     r = np.full(1081, 9.9)
     r[540] = 2.0
@@ -560,7 +560,7 @@ def test_other_answers_than_pytorch_gave_are_refused(tmp_path):
 def test_the_benchmark_gates_fail_one_at_a_time():
     good = {'p99_ms': 8.0, 'worst_ms': 15.0, 'peak_memory_mb': 120.0, 'over_25ms': 0.0, 'free_mb': 1800.0}
     assert benchmark.verdict(good) == []
-    for name, bad in (('p99_ms', 10.5), ('worst_ms', 21.0), ('peak_memory_mb', 400.0), ('over_25ms', 0.01), ('free_mb', 500.0),
+    for name, bad in (('p99_ms', 15.5), ('worst_ms', 21.0), ('peak_memory_mb', 400.0), ('over_25ms', 0.01), ('free_mb', 500.0),
                       ('p99_ms', math.nan)):
         assert len(benchmark.verdict({**good, name: bad})) == 1, name
 

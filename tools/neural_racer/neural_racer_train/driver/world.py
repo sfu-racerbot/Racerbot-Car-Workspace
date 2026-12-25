@@ -6,6 +6,8 @@ its functions are imported, not copied. What is new here:
     the course    every lap has the map racer's line beside it, and the network's map can be a little wrong
     the floor     grip that differs between runs and round the lap, left and right, and falls past its peak
     other cars    parked, slow, quick, weaving and braking ones, and copies of the network itself
+    the ground    ramps, and a body that leans out of corners: beams meet the floor, or pass over the walls and see nothing
+                  (gpu_sim.terrain, the ramps thread's model, with this simulator's quick rays)
     the sensors   any of them can be missing for a whole run or fail partway
     both cars     each run draws car 1 or car 2, so one network learns to drive either
 
@@ -17,9 +19,10 @@ from dataclasses import dataclass, field, replace
 import torch
 
 from neural_racer.driver import inputs
+from neural_racer.driver import ramps as slopes
 from neural_racer_train.driver import courses
-from neural_racer_train.gpu_sim import actuation, contact, lidar
-from neural_racer_train.gpu_sim.dynamics import accl_constraints, pid_accl, rk4, st_derivative
+from neural_racer_train.gpu_sim import actuation, contact, lidar, terrain
+from neural_racer_train.gpu_sim.dynamics import accl_constraints, rk4, st_derivative
 from neural_racer_train.gpu_sim.imu import specific_force
 from neural_racer_train.gpu_sim.params import (CONTROL_DT, FLOORS_RANDOMIZATION, G, INTEGRATOR_DT, RANDOMIZATION_PROFILES,
                                                BatchParams, from_calibration)
@@ -50,8 +53,16 @@ RANDOMIZATION_PROFILES['driver'] = (RANDOMIZATION, 0.08)
 
 # Chance a group of inputs is missing for a whole run, and chance per run that it fails partway.
 MISSING = {'map_scan': 0.12, 'line': 0.12, 'cars': 0.40, 'vesc_imu': 0.15, 'bno_imu': 0.25, 'fused': 0.30, 'steer_measured': 0.30,
-           'servo': 0.30, 'grip': 0.25, 'tilt': 0.25, 'wheel': 0.03, 'practice': 0.45, 'corner_points': 0.35}
+           'servo': 0.30, 'grip': 0.25, 'tilt': 0.25, 'wheel': 0.03, 'depth': 0.30, 'practice': 0.45, 'corner_points': 0.35}
 FAILS = 0.10
+LIDAR_Z = {'rb1': 0.14, 'rb2': 0.11}            # m; drawn 2 cm either way
+HAS_DEPTH = ('rb2',)                            # car 1 has no depth camera
+MAX_RAMPS = 2
+HOLD = 0.1                                      # m/s: told to stand still and slower than this, a car stands
+# The RealSense: 87 x 58 degrees, 6 m, its lens 15 cm up (a guess: docs/ramps.md). Two rays across and one down per cell.
+EYE_X, EYE_Z, EYE_H, EYE_V, EYE_REACH = 0.32, 0.15, math.radians(87.0), math.radians(58.0), 6.0
+EYE_EVERY = 3                                   # ticks between pictures: 13 a second
+EYE_LATE = 3                                    # ticks a picture is old when it arrives
 TRAINED = tuple(MISSING) + ('pose', 'scan_previous')
 
 
@@ -80,14 +91,12 @@ class Reward:
     jerk: float = 0.05
     idle: float = 0.02
     passed: float = 3.0
+    flying: float = 0.05                        # per tick with every wheel off the ground
 
 
-def cast(pool, slot, ox, oy, yaw, angles, cars=None, limit: float = inputs.R_MAX, steps: int = 18, fine: int = 4):
-    """gpu_sim.lidar.cast for training: ranges (E, K, B) for the first K cars, within a few cm of the exact one and four
-    times as quick. It strides on the nearest map cell, and only interpolates for the last few steps to the wall.
-
-    cars: every body as (cx, cy, yaw, half length, half width, active), each (E, C); car k never sees itself.
-    """
+def cast(pool, slot, ox, oy, yaw, angles, limit: float = inputs.R_MAX, steps: int = 18, fine: int = 4):
+    """gpu_sim.lidar.cast for training: distances (E, K, B) to the walls for the first K cars, within a few cm of the exact
+    one and four times as quick. It strides on the nearest map cell, and only interpolates for the last steps to the wall."""
     E, K = ox.shape
     a = yaw.unsqueeze(-1) + angles
     dx, dy = torch.cos(a), torch.sin(a)
@@ -105,17 +114,34 @@ def cast(pool, slot, ox, oy, yaw, angles, cars=None, limit: float = inputs.R_MAX
     where = slot.view(E, 1, 1).expand_as(a)
     for _ in range(fine):
         t = (t + pool.sample(where, x0 + t * dx, y0 + t * dy)).clamp(0.0, limit)
-    if cars is None:
-        return t
+    return t
+
+
+def cars_in(ox, oy, yaw, angles, cars):
+    """[(distance (E, K, B) or inf, j)] to each other car's outline. cars: (cx, cy, yaw, half length, half width, active),
+    each (E, C); car k never sees itself."""
+    E, K = ox.shape
+    a = yaw.unsqueeze(-1) + angles
+    dx, dy = torch.cos(a), torch.sin(a)
+    x0, y0 = ox.unsqueeze(-1).expand_as(a), oy.unsqueeze(-1).expand_as(a)
     cx, cy, cyaw, hx, hy, active = cars
+    out = []
     for j in range(cx.shape[1]):
         one = lambda v: v[:, j].view(E, 1, 1)                                               # noqa: E731, B023
         hit = lidar.ray_box(x0, y0, dx, dy, one(cx), one(cy), one(cyaw), one(hx), one(hy))
         hit = torch.where(one(active), hit, math.inf)
         if j < K:
             hit[:, j] = math.inf
-        t = torch.minimum(t, hit)
-    return t
+        out.append(hit)
+    return out
+
+
+def beam_rise(nose, left, angles, up=0.0):
+    """Metres up per metre along the map, (E, K, B), for beams at `angles` and `up` (tan of their own height) on a tilted car."""
+    n, m = nose.unsqueeze(-1), left.unsqueeze(-1)
+    c, s = torch.cos(angles), torch.sin(angles)
+    z = c * torch.sin(n) + s * torch.cos(n) * torch.sin(m) + up * torch.cos(n) * torch.cos(m)
+    return z / torch.sqrt((1.0 + up ** 2 - z ** 2).clamp(min=1e-3))
 
 
 def _same_linkage(models: list) -> list:
@@ -134,10 +160,13 @@ class World:
         self.E, self.C, self.cfg, self.device, self.reward_cfg = envs, cars, cfg, device, reward
         self.K = min(cfg.sensing, cars)
         self.gen = torch.Generator(device=device).manual_seed(seed)
-        size = [max(16, *(int(s.shape[k]) for _, s, _, _ in library)) for k in (0, 1)]
-        self.pool = TrackPool(len(library), canvas=tuple(size), max_points=8, device=device)
+        size = [max(16, *(int(item[1].shape[k]) for item in library)) for k in (0, 1)]
+        self.pool = TrackPool(len(library), canvas=tuple(size), max_points=8, device=device, max_ramps=MAX_RAMPS)
+        self.pool.ramps[..., 4:7] = 1.0                                                     # an empty row: no height, no 0/0
         self.lines = torch.zeros(len(library), courses.LINE_POINTS, len(courses.COLUMNS), device=device)
-        for k, (_, sdf, origin, line) in enumerate(library):
+        for k, (_, sdf, origin, line, ramps) in enumerate(library):
+            if len(ramps):
+                self.pool.ramps[k, :len(ramps)] = torch.as_tensor(ramps, dtype=torch.float32, device=device)
             h, w = sdf.shape
             self.pool.sdf[k, :h, :w] = torch.as_tensor(sdf, device=device).to(self.pool.sdf.dtype)
             self.pool.origin[k] = torch.tensor(origin, device=device)
@@ -148,6 +177,8 @@ class World:
         self.names = [n for n, *_ in library]
         self.models = _same_linkage([from_calibration(c) for c in cfg.cars])
         self.limits = torch.tensor([STEER_LIMIT[c] for c in cfg.cars], device=device)
+        self.heights = torch.tensor([LIDAR_Z[c] for c in cfg.cars], device=device)
+        self.eyes = torch.tensor([c in HAS_DEPTH for c in cfg.cars], device=device)
         self.angles = (torch.arange(cfg.beams, device=device) + 0.5) * inputs.FOV / cfg.beams - inputs.FOV / 2
         self.map_angles = torch.as_tensor(inputs.bin_angles(), dtype=torch.float32, device=device)
         E, C = envs, cars
@@ -160,6 +191,15 @@ class World:
         self.s, self.total = z(E, C), z(E, C)
         self.v_cap, self.steer_limit = z(E), z(E)
         self.alone = z(E, dt=torch.bool)
+        self.lidar_z, self.heights_told, self.wall_h, self.beyond, self.leans = z(E), z(E), z(E), z(E), z(E, 1)
+        self.land = terrain.TerrainState(E, C, replace(terrain.TerrainParams(), lean=self.leans), device, self.gen)
+        self.tilt = z(E, C, 2)
+        cols = (torch.arange(2 * inputs.DEPTH_COLS, device=device) + 0.5 - inputs.DEPTH_COLS) / inputs.DEPTH_COLS
+        rows = (torch.arange(inputs.DEPTH_ROWS, device=device) + 0.65 - inputs.DEPTH_ROWS / 2) / (inputs.DEPTH_ROWS / 2)
+        self.eye_angles = -torch.atan(cols * math.tan(EYE_H / 2))                           # left of the picture first
+        self.eye_up = -(rows * math.tan(EYE_V / 2)).view(-1, 1) * torch.cos(self.eye_angles)  # metres up per metre along the map
+        self.pictures = torch.full((EYE_LATE + 1, E, self.K, inputs.DEPTH_DIM), inputs.R_MAX, device=device)     # newest first
+        self.picture, self.picture_age = torch.full((E, self.K, inputs.DEPTH_DIM), inputs.R_MAX, device=device), z(E)
         self.grip = {k: z(E) for k in ('left', 'fall', 'patch', 'patch_at', 'patch_len')}
         self.told = z(E, 5)                                                                 # the grip numbers it is given
         self.have = {g: z(E, dt=torch.bool) for g in MISSING}
@@ -177,6 +217,7 @@ class World:
         self.ahead = z(E, C, dt=torch.bool)
         self.outcome = {k: 0 for k in ('runs', 'finished', 'wall', 'car', 'late', 'passes')}
         self.lap_seconds = []
+        self.ticks = 0
         self.reset(torch.ones(E, dtype=torch.bool, device=device))
         if not cfg.fixed:                                                                   # so that they do not all end at once
             self.t = torch.randint(0, int(cfg.seconds / CONTROL_DT), (E,), generator=self.gen, device=device)
@@ -209,6 +250,11 @@ class World:
         fresh._derive()
         self.p.assign(ids, fresh)
         self.steer_limit[ids] = self.limits[which]
+        self.heights_told[ids] = self.heights[which]
+        self.lidar_z[ids] = self.heights[which] + self._u(n, lo=-0.02, hi=0.02)
+        self.wall_h[ids] = self._fixed('wall_h', self._u(n, lo=0.15, hi=0.40))               # nobody has measured the club's walls
+        self.leans[ids] = self._fixed('lean', math.radians(1.0) * self._u(n, lo=0.5, hi=1.5)).view(n, 1)
+        self.beyond[ids] = self._fixed('beyond', self._u(n, lo=2.0, hi=16.0))                # what a beam over the wall meets, if anything
         self.slot[ids] = self._fixed('slot', torch.randint(self.pool.slots, (n,), generator=self.gen, device=dev))
         self.v_cap[ids] = self._fixed('v_cap', self._u(n, lo=cfg.v_cap[0], hi=cfg.v_cap[1]))
         # the floor: left against right, how much grip goes once it slides, and one stretch that is slicker or grippier
@@ -229,6 +275,8 @@ class World:
         for g, share in MISSING.items():
             always = (cfg.fixed or {}).get(f'have_{g}')
             self.have[g][ids] = (self._u(n) >= share) if always is None else bool(always)
+            if g == 'depth':
+                self.have[g][ids] &= self.eyes[which]
             self.fails_at[g][ids] = torch.where(self._u(n) < (FAILS if always is None else 0.0), self._u(n, hi=cfg.seconds),
                                                 torch.full((n,), math.inf, device=dev))
         # the map: a constant offset, a wander, and walls drawn a little thick or thin
@@ -276,6 +324,8 @@ class World:
             getattr(self, name)[ids] = 0
         for a in (self.cmd, self.steer_old, self.imu, self.yaw_rate_old, self.hist):
             a[ids] = 0.0
+        self.land.reset(mask, self.pool.ramps[self.slot], *self.rear_axle(), self.p.wheelbase.view(-1, 1), True)
+        self.tilt[ids] = self.land.tilt_line[-1, ids]
         self.yaw_bias[ids] = 0.005 * (2 * self._u(n, C) - 1)
         self.ahead[ids] = self.total[ids] > self.total[ids][:, :1]
         self._mark_ahead(ids, s, L)
@@ -287,6 +337,9 @@ class World:
         self.speed_line.buf[:, ids] = self.x[ids, :, 3]
         self._sense(ids)
         self.scans[1, ids] = self.scans[2, ids] = self.scans[0, ids]
+        self._look(ids)
+        self.pictures[:, ids] = self.pictures[0, ids]
+        self.picture[ids], self.picture_age[ids] = self.pictures[0, ids], EYE_LATE * CONTROL_DT
 
     def _mark_ahead(self, ids, s, L):
         d = torch.remainder(s - s[:, :1] + L / 2, L) - L / 2
@@ -328,19 +381,22 @@ class World:
         return self.x[..., 0] - lr * torch.cos(yaw), self.x[..., 1] - lr * torch.sin(yaw), yaw
 
     def _line_ahead(self, s, x, y, yaw):
-        """(E, C, COURSE_ROWS, K) in SI units: the line ahead of poses the car believes, at the stored speeds."""
+        """((E, C, COURSE_ROWS, K) in SI units, the crest speeds): the line ahead of poses the car believes, at the stored speeds."""
         k = torch.as_tensor(inputs.LINE_AT, dtype=torch.float32, device=self.device)
         row = self._line_at(s.unsqueeze(-1) + k, self.slot)
         dx, dy = row[..., 0] - x.unsqueeze(-1), row[..., 1] - y.unsqueeze(-1)
         c, sn = torch.cos(yaw).unsqueeze(-1), torch.sin(yaw).unsqueeze(-1)
         return torch.stack([c * dx + sn * dy, -sn * dx + c * dy, row[..., 2], row[..., 3], row[..., 4], row[..., 5],
-                            row[..., 6], row[..., 7]], dim=2)
+                            row[..., 6], row[..., 7]], dim=2), row[..., 9]
 
-    def _planned(self, speed):
+    HOP = math.sqrt(slopes.JUMP_PLANNED / slopes.JUMP_MOST)                                 # crests are planned slower than `most`
+
+    def _planned(self, speed, most):
         """A stored line speed, planned instead for the floor the venue tuner reported and for the cap."""
         grip = torch.minimum(self.told[:, 0], self.told[:, 1]) * 0.85
         shape = (self.E,) + (1,) * (speed.dim() - 1)
-        return torch.minimum(speed * torch.sqrt(grip / courses.REFERENCE_GRIP).view(shape), self.v_cap.view(shape))
+        return torch.minimum(torch.minimum(speed * torch.sqrt(grip / courses.REFERENCE_GRIP).view(shape), self.v_cap.view(shape)),
+                             most * self.HOP)
 
     def practised(self, s):
         """(E, C, 3, K): what practice laps would have left in the table for the line ahead of `s`."""
@@ -350,7 +406,7 @@ class World:
         ripple = 1.0 + 0.03 * torch.sin(at * 1.7 + one(self.table_error[:, 3]))
         grip = self._floor(at) * one(side) * 0.92
         speed = self._line_at(at, self.slot)[..., 2] * torch.sqrt(grip / courses.REFERENCE_GRIP) * one(self.table_error[:, 0]) * ripple
-        speed = torch.minimum(speed, one(self.v_cap))
+        speed = torch.minimum(torch.minimum(speed, one(self.v_cap)), self._line_at(at, self.slot)[..., 9] * 1.2 * self.HOP)
         brake_late = one((self.p.speed_delay_ticks + 1) * CONTROL_DT)
         steer_late = one((self.p.steer_delay_ticks + 1) * CONTROL_DT)
         go = self._line_at(at + speed * brake_late + one(self.table_error[:, 1]), self.slot)[..., 8]
@@ -374,7 +430,14 @@ class World:
         ox, oy = x + self.p.lidar_offset_x.view(-1, 1) * torch.cos(yaw), y + self.p.lidar_offset_x.view(-1, 1) * torch.sin(yaw)
         some = slice(None) if ids is None else ids
         bodies = tuple(b[some] for b in self._bodies()) + (self.active[some],)
-        r = cast(self.pool, self.slot[some], ox[some], oy[some], yaw[some], self.angles, bodies, steps=self.cfg.cast_steps)
+        where = ox[some], oy[some], yaw[some], self.angles
+        walls = cast(self.pool, self.slot[some], *where, steps=self.cfg.cast_steps)
+        attitude, z0 = self._attitude(K)
+        r, ground, others = self._meets(self.pool.ramps[self.slot[some]], x[some], y[some], yaw[some], z0[some], attitude[some][..., 0],
+                                        attitude[some][..., 1], self.p.lidar_offset_x[some].view(-1, 1), self.lidar_z[some].view(-1, 1),
+                                        self.angles, walls, self.wall_h[some], self.beyond[some], cars=cars_in(*where, bodies))
+        r = torch.minimum(torch.minimum(r, ground), others)
+        r = torch.where(r >= inputs.R_MAX, math.inf, r)                                     # no return
         noise = torch.randn(r.shape, generator=self.gen, device=self.device) * self.p.lidar_noise_std[some].view(-1, 1, 1)
         lost = torch.rand(r.shape, generator=self.gen, device=self.device) < self.p.lidar_dropout_rate[some].view(-1, 1, 1)
         r = torch.where(lost, math.inf, (r + noise).clamp(min=0.0)).view(-1, K, inputs.N_BINS, B // inputs.N_BINS).amin(-1)
@@ -383,6 +446,35 @@ class World:
             self.scans = torch.roll(self.scans, 1, 0)
         self.scans[0, some] = torch.where(ok, r.clamp(max=inputs.R_MAX), inputs.R_MAX)
         self.valid[some] = ok.float()
+
+    def _attitude(self, K):
+        """((E, K, 2) nose up and left up of the first K cars, the height of their rear axles)."""
+        nose = self.land.nose_up(self.p.wheelbase.view(-1, 1))
+        return torch.stack([nose, self.land.left_up + self.land.lean], -1)[:, :K], self.land.axles[:, :K, 1]
+
+    def _look(self, ids=None):
+        """Take a depth picture: the nearest thing in each of 12 x 8 cells, along the camera's axis."""
+        K = self.K
+        some = slice(None) if ids is None else ids
+        x, y, yaw = (v[some, :K] for v in self.rear_axle())
+        n = len(x)
+        ox, oy = x + EYE_X * torch.cos(yaw), y + EYE_X * torch.sin(yaw)
+        bodies = tuple(b[some] for b in self._bodies()) + (self.active[some],)
+        where = ox, oy, yaw, self.eye_angles
+        R, wide = inputs.DEPTH_ROWS, len(self.eye_angles)
+        rows = lambda v: v.unsqueeze(2).expand(n, K, R, wide).flatten(2)                    # noqa: E731
+        walls = rows(cast(self.pool, self.slot[some], *where, limit=EYE_REACH, steps=self.cfg.cast_steps))
+        attitude, z0 = self._attitude(K)
+        far, ground, others = self._meets(
+            self.pool.ramps[self.slot[some]], x, y, yaw, z0[some], attitude[some][..., 0], attitude[some][..., 1],
+            torch.full((n, 1), EYE_X, device=self.device), torch.full((n, 1), EYE_Z, device=self.device), self.eye_angles.repeat(R), walls,
+            self.wall_h[some], inputs.R_MAX, own_rise=self.eye_up.flatten(), cars=[rows(h) for h in cars_in(*where, bodies)])
+        d = torch.minimum(torch.minimum(far, ground), others) * torch.cos(self.eye_angles).repeat(R)
+        noise = torch.randn(d.shape, generator=self.gen, device=self.device)
+        d = d + 0.007 * d.clamp(max=EYE_REACH) ** 2 * noise                                 # stereo: worse with the square of the distance
+        d = d.view(n, K, R, inputs.DEPTH_COLS, 2).amin(-1).flatten(2)
+        lost = torch.rand(d.shape, generator=self.gen, device=self.device) < 0.02
+        self.pictures[0, some] = torch.where(lost | (d > EYE_REACH) | (d < 0.2), inputs.R_MAX, d)
 
     def _flag(self, group):
         return self.have[group] & (self.t.float() * CONTROL_DT < self.fails_at[group])
@@ -404,7 +496,8 @@ class World:
                'vesc_gyro_z': self.imu[..., 0] + 0.02 * n[..., 1], 'vesc_acc_x': self.imu[..., 1] + 0.3 * n[..., 2],
                'vesc_acc_y': self.imu[..., 2] + 0.3 * n[..., 3],
                'bno_gyro_z': self.imu[..., 0], 'bno_acc_x': self.imu[..., 1], 'bno_acc_y': self.imu[..., 2], 'bno_acc_z': zero + G,
-               'pitch': zero, 'roll': zero, 'pitch_rate': zero, 'roll_rate': zero,
+               'pitch': self.tilt[..., 0], 'roll': self.tilt[..., 1], 'pitch_rate': self.land.rates[..., 0].clamp(-9, 9) + 0.03 * n[..., 4],
+               'roll_rate': self.land.rates[..., 1].clamp(-9, 9) + 0.03 * n[..., 5], 'depth_age': every(self.picture_age),
                **{k: every(self.told[:, i]) for i, k in enumerate(('grip_left', 'grip_right', 'grip_brake', 'brake_delay',
                                                                   'steer_delay'))},
                'pose_age': zero + 0.03, 'pose_sigma': zero + 0.05,
@@ -423,12 +516,48 @@ class World:
         e = self.map_error.unsqueeze(1) + self.map_walk
         return x + e[..., 0], y + e[..., 1], yaw + e[..., 2]
 
-    def map_scan(self, pose):
+    def map_scan(self, pose, leaning):
+        """(what the LiDAR should read from a pose, distance to the ground or inf): the car's own MapView.expected."""
         x, y, yaw = pose
         off = self.p.lidar_offset_x.view(-1, 1)
-        r = cast(self.pool, self.slot, x + off * torch.cos(yaw), y + off * torch.sin(yaw), yaw, self.map_angles,
-                 steps=self.cfg.cast_steps)
-        return (r - self.map_shift.view(-1, 1, 1)).clamp(0.0, inputs.R_MAX)
+        walls = cast(self.pool, self.slot, x + off * torch.cos(yaw), y + off * torch.sin(yaw), yaw, self.map_angles,
+                     steps=self.cfg.cast_steps)
+        walls = (walls - self.map_shift.view(-1, 1, 1)).clamp(0.0, inputs.R_MAX)
+        ramps, wheelbase = self.pool.ramps[self.slot], self.p.wheelbase.view(-1, 1)
+        nose = torch.zeros_like(x)
+        for _ in range(3):
+            under, roll = self.land.under(ramps, x, y, yaw, wheelbase, nose)
+            nose = self.land._nose(under, wheelbase)
+        left = roll + leaning.clamp(-slopes.LEAN_MOST, slopes.LEAN_MOST)
+        # The car knows its own LiDAR's height to a centimetre or two, and takes the walls to be 30 cm.
+        walls, ground = self._meets(ramps, x, y, yaw, under[..., 1], nose, left, off, self.heights_told.view(-1, 1), self.map_angles, walls,
+                                    slopes.WALL_HEIGHT, inputs.R_MAX)
+        floor = torch.where(ground < walls - slopes.BEFORE_WALL, ground, math.inf)
+        return torch.minimum(walls, ground).clamp(max=inputs.R_MAX), floor
+
+    @staticmethod
+    def _meets(ramps, x, y, yaw, z0, nose, left, forward, up, angles, walls, wall_height, reach, own_rise=0.0, cars=None):
+        """Beams from a sensor `forward` of the rear axle and `up` on a tilted car: (distance to the wall, or `reach` when the
+        beam passes over it, distance to the ground or inf). With `cars`, their distances where the beam does not pass over."""
+        ahead = forward * torch.cos(nose) - up * torch.sin(nose)
+        ox, oy = (x + ahead * torch.cos(yaw)).unsqueeze(-1), (y + ahead * torch.sin(yaw)).unsqueeze(-1)
+        oz = (z0 + forward * torch.sin(nose) + up * torch.cos(nose)).unsqueeze(-1)
+        rise = beam_rise(nose, left, angles, own_rise)
+        a = yaw.unsqueeze(-1) + angles
+        c, s = torch.cos(a).expand_as(rise), torch.sin(a).expand_as(rise)
+        E = len(x)
+        ground = terrain.ground_distance(ramps, *(q.expand_as(rise) for q in (ox, oy, oz)), c, s, rise)
+        high = wall_height.view(E, 1, 1) if isinstance(wall_height, torch.Tensor) else wall_height
+        over = oz + rise * walls > terrain.ramp_heights(ramps, ox + walls * c, oy + walls * s) + high
+        out = torch.where(over, reach.view(E, 1, 1) if isinstance(reach, torch.Tensor) else reach, walls)
+        if cars is None:
+            return out, ground
+        seen = torch.full_like(rise, math.inf)
+        for hit in cars:
+            t = torch.where(torch.isfinite(hit), hit, 0.0)
+            clear = oz + rise * t > terrain.ramp_heights(ramps, ox + t * c, oy + t * s) + 0.18
+            seen = torch.minimum(seen, torch.where(clear, math.inf, hit))
+        return out, ground, seen
 
     def other_cars(self):
         """What a tracker would report: up to three others in each car's frame, late, noisy and sometimes missed."""
@@ -483,13 +612,17 @@ class World:
         scan = torch.zeros(E, C, len(inputs.SCAN), inputs.N_BINS, device=self.device)
         scan[:, :, 0], scan[:, :, 1] = enc(self.scans[0]), self.valid
         scan[:, :, 2] = enc(self.scans[inputs.SCAN_PREV_TICKS]) * every(flags['scan_previous']).unsqueeze(-1)
-        expected, on = self.map_scan(pose), every(flags['map_scan']).unsqueeze(-1)
+        expected, floor = self.map_scan(pose, slopes.LEAN * (value['speed'] * every(flags['wheel']) + value['fused_speed'] * every(
+            ~flags['wheel'] & flags['fused'])) * either('gyro_z'))
+        on = every(flags['map_scan']).unsqueeze(-1)
         scan[:, :, 3] = enc(expected) * on
         scan[:, :, 4] = ((expected - self.scans[0]) / inputs.NEARER_SCALE).clamp(-1, 1) * self.valid * on
         scan[:, :, 5] = on
+        near = (self.scans[0] - floor).abs() < (slopes.FLOOR_SHARE * floor).clamp(min=slopes.FLOOR_SLACK)
+        scan[:, :, 6] = (near & torch.isfinite(floor)) * self.valid * on
 
-        line = self._line_ahead(self.s[:, :C], *pose)
-        line[:, :, 2] = self._planned(line[:, :, 2]) * self.line_error[:, 0].view(E, 1, 1)
+        line, most = self._line_ahead(self.s[:, :C], *pose)
+        line[:, :, 2] = self._planned(line[:, :, 2], most) * self.line_error[:, 0].view(E, 1, 1)
         line[:, :, 4:6] = (line[:, :, 4:6] + self.line_error[:, 1].view(E, 1, 1, 1)).clamp(min=0.0)
         table = self.practised(self.s[:, :C]) * torch.stack([every(flags[g]) for g in ('practice', 'corner_points', 'corner_points')],
                                                      -1).unsqueeze(-1)
@@ -499,21 +632,22 @@ class World:
         cars = self.other_cars()[:, :C] / torch.tensor(list(inputs.CARS.values()), device=self.device)
         cars = cars.clamp(-clip, clip) * every(flags['cars']).view(E, C, 1, 1)
         return {'scan': scan, 'history': self.hist[..., ::inputs.HIST_STRIDE], 'now': now, 'line': line, 'cars': cars,
-                'depth': torch.zeros(E, C, inputs.DEPTH_DIM, device=self.device),
+                'depth': enc(self.picture) * every(flags['depth']).unsqueeze(-1),
                 'colour': torch.zeros(E, C, inputs.COLOUR_DIM, device=self.device)}
 
-    PRIVILEGED = 24 * 6 + 14 + 3 * 7
+    PRIVILEGED = 24 * 7 + 17 + 3 * 7
 
     def privileged(self, share: float = 0.0):
         """The truth, for the critic: car 0 only, (E, PRIVILEGED)."""
         E = self.E
         x, y, yaw = self.rear_axle()
-        line = self._line_ahead(self.s, x, y, yaw)[:, 0, :6]
-        line = line / torch.tensor([10.0, 10.0, 5.0, 1.0, 2.0, 2.0], device=self.device).view(1, 6, 1)
+        line = self._line_ahead(self.s, x, y, yaw)[0][:, 0, :7]
+        line = line / torch.tensor([10.0, 10.0, 5.0, 1.0, 2.0, 2.0, 0.3], device=self.device).view(1, 7, 1)
         me = torch.stack([self.x[:, 0, 3] / 5, self.x[:, 0, 5] / 3, self.x[:, 0, 6], self.x[:, 0, 2] / 0.42, self.cmd[:, 0, 0] / 0.42,
                           self.cmd[:, 0, 1] / 5, self.v_cap / 5, self.p.mu, self.p.speed_loop_brake_max / 5,
                           self.p.steer_delay_ticks / 5, self.p.speed_delay_ticks / 5, self.steer_limit / 0.42,
-                          self.alone.float(), torch.full((E,), share, device=self.device)], -1)
+                          self.alone.float(), torch.full((E,), share, device=self.device), *self._attitude(1)[0][:, 0].unbind(-1),
+                          self.land.load[:, 0].mean(-1)], -1)
         others = torch.zeros(E, 3, 7, device=self.device)
         for k in range(1, min(self.C, 4)):
             dx, dy = x[:, k] - x[:, 0], y[:, k] - y[:, 0]
@@ -549,10 +683,11 @@ class World:
         wide = -(x - now[..., 0]) * torch.sin(along) + (y - now[..., 1]) * torch.cos(along) - off
         steer = steer - (self.PULL * wide).clamp(-0.15, 0.15)
         when = torch.tensor([0.1, 0.2, 0.3, 0.4, 0.5], device=self.device) + self.p.speed_delay_ticks.view(-1, 1, 1) * CONTROL_DT
-        soon = self._line_at(self.s.unsqueeze(-1) + v.unsqueeze(-1) * when, self.slot)[..., 2].amin(-1)
+        soon = self._line_at(self.s.unsqueeze(-1) + v.unsqueeze(-1) * when, self.slot)
+        soon, crest = soon[..., 2].amin(-1), soon[..., 9].amin(-1) * self.HOP
         grip = torch.minimum(self._floor(self.s + v * 0.4), self._floor()) * 0.8
         lim = self.steer_limit.view(-1, 1)
-        speed = torch.minimum(soon * torch.sqrt(grip / courses.REFERENCE_GRIP), self.v_cap.view(-1, 1)) * pace
+        speed = torch.minimum(torch.minimum(soon * torch.sqrt(grip / courses.REFERENCE_GRIP), self.v_cap.view(-1, 1)), crest) * pace
         speed = speed * (0.95 * lim / steer.abs().clamp(min=1e-3)).clamp(0.4, 1.0) ** 2             # out of steering: slow down
         # Tyres that are cornering have that much less left for speeding up and braking.
         one = lambda v: v.view(-1, 1)                                                       # noqa: E731
@@ -596,13 +731,19 @@ class World:
         floor = self._floor()
         pc = BatchParams({k: v.unsqueeze(1) for k, v in vars(self.p).items() if isinstance(v, torch.Tensor)}, self.device)
         pc.a_max, pc.mu = floor, floor / G
-        u = self._actuate(self.steer_line.push(sent[..., 0]), self.speed_line.push(sent[..., 1]), pc)
+        u, held = self._actuate(self.steer_line.push(sent[..., 0]), self.speed_line.push(sent[..., 1]), pc)
+        ramps = self.pool.ramps[self.slot]
         for _ in range(SUBSTEPS):
-            self.x = rk4(self.x, u, pc, INTEGRATOR_DT)
+            before = self.x
+            u_now, loaded = self._ride(u, pc, held, ramps)
         self.x[..., 4] = actuation.wrap_angle(self.x[..., 4])
-        broken = ~torch.isfinite(self.x).all(-1)
+        broken = ~(torch.isfinite(self.x).all(-1) & torch.isfinite(self.land.axles).all(-1))
         self.x = torch.where(broken.unsqueeze(-1), torch.zeros_like(self.x), self.x)
-        self._read_imu(u, pc)
+        for name in ('axles', 'axle_speed', 'ground', 'load', 'rates', 'left_up', 'lean', 'grade_effort'):
+            v = getattr(self.land, name)
+            setattr(self.land, name, torch.where(broken if v.dim() == 2 else broken.unsqueeze(-1), torch.zeros_like(v), v))
+        self._read_imu(u_now, loaded, before)
+        self.tilt = self.land.read_tilt(self.land.nose_up(self.p.wheelbase.view(-1, 1)), CONTROL_DT)
 
         cx, cy, yaw, hx, hy = self._bodies()
         corners = contact.outline_points(cx, cy, yaw, hx, hy)
@@ -628,7 +769,7 @@ class World:
         done = self.total[:, 0] >= self.cfg.laps * L[:, 0]
         late = self.t >= int(self.cfg.seconds / CONTROL_DT)
         r = (cfg.progress * ds[:, 0] - cfg.near * (1 - room[:, 0] / cfg.near_m).clamp(0, 1)
-             - cfg.jerk * (turned[:, 0] / 0.1) ** 2 - cfg.idle * (self.x[:, 0, 3] < 0.15) + cfg.passed * passed
+             - cfg.flying * (self.land.load[:, 0].sum(-1) <= 0.0) - cfg.jerk * (turned[:, 0] / 0.1) ** 2 - cfg.idle * (self.x[:, 0, 3] < 0.15) + cfg.passed * passed
              - crashed[:, 0] * (cfg.crash + cfg.crash_speed * self.x[:, 0, 3]))
         end = crashed[:, 0] | done | late
         # Another car that crashes stops where it is and stays in the way, as a real one does.
@@ -636,32 +777,80 @@ class World:
         self.x[..., 3] = torch.where(crashed, 0.0, self.x[..., 3])
         self._wander()
         self._sense()
+        self.ticks += 1
+        self.pictures = torch.roll(self.pictures, 1, 0)
+        self.pictures[0] = self.pictures[1]
+        self.picture_age = self.picture_age + CONTROL_DT
+        if self.ticks % EYE_EVERY == 0:
+            self._look()
+        if self.ticks % EYE_EVERY == EYE_LATE % EYE_EVERY:                                  # one arrives, EYE_LATE ticks old
+            self.picture, self.picture_age = self.pictures[EYE_LATE], torch.full_like(self.picture_age, EYE_LATE * CONTROL_DT)
         return {'reward': r, 'terminal': crashed[:, 0], 'cut': (done | late) & ~crashed[:, 0], 'end': end, 'progress': ds[:, 0],
                 'wall': wall[:, 0] & crashed[:, 0], 'car': touch[:, 0] & crashed[:, 0], 'passed': passed, 'done': done,
                 'room': room[:, 0], 'speed': self.x[:, 0, 3]}
 
     def _actuate(self, steer_cmd, speed_cmd, p):
-        """gpu_sim.actuation.actuate, with a grip that differs left and right and falls once the car slides."""
-        v, steer_now = self.x[..., 3], self.x[..., 2]
-        speed = torch.clamp(speed_cmd, p.speed_min, p.speed_max) * p.speed_command_scale
-        speed = actuation.measured_speed_loop(speed, v, p)
-        accel = accl_constraints(v, pid_accl(speed, v, p.a_max, p.gym_v_max, p.gym_v_min), p.v_switch, p.a_max, p.gym_v_min,
-                                 p.gym_v_max)
-        command = actuation.linkage(steer_cmd * p.steer_gain + p.steer_trim_error, p)
-        wheel = actuation.wheel_angle(command, p)
+        """The motor and the servo, with a grip that differs left and right and falls once the car slides, and gravity on a
+        slope (gpu_sim.sim's _actuate_on_terrain). Returns the two controls and which cars are told to stand still."""
+        v, steer_now, land = self.x[..., 3], self.x[..., 2], self.land
+        command = torch.clamp(speed_cmd, p.speed_min, p.speed_max) * p.speed_command_scale
+        diff = command - v
+        up = torch.minimum(p.speed_loop_accel_gain * diff, p.speed_loop_accel_max)
+        down = -torch.minimum(p.speed_loop_brake_gain * (-diff - p.speed_loop_brake_deadband).clamp_min(0), p.speed_loop_brake_max)
+        pull = G * torch.sin(land.nose_up(p.wheelbase))
+        land.grade_effort = land.grade_effort + (pull - land.grade_effort) * min(1.0, CONTROL_DT / land.p.grade_settle_s)
+        accel = torch.where(diff >= 0, up, down) + land.grade_effort
+        accel = torch.minimum(torch.maximum(accel, -p.speed_loop_brake_max), p.speed_loop_accel_max)
+        most_grip = p.a_max * land.load.mean(-1).clamp(0.02, 1.5)                           # light over a crest
+        accel = accl_constraints(v, accel, p.v_switch, most_grip, p.gym_v_min, p.gym_v_max)
+        command_angle = actuation.linkage(steer_cmd * p.steer_gain + p.steer_trim_error, p)
+        wheel = actuation.wheel_angle(command_angle, p)
         side = 1.0 + self.grip['left'].view(-1, 1) * torch.sign(wheel)
-        budget = torch.sqrt(((p.a_max * side) ** 2 - (accel * p.longitudinal_grip_coupling) ** 2).clamp(min=0.0))
+        budget = torch.sqrt(((most_grip * side) ** 2 - (accel * p.longitudinal_grip_coupling) ** 2).clamp(min=0.0))
         asked = v * v * torch.tan(wheel).abs() / p.wheelbase
         over = (asked / budget.clamp(min=1e-3) - 1.0).clamp(0.0, 0.5) / 0.5
         budget = budget * (1.0 - self.grip['fall'].view(-1, 1) * over)
         most = torch.atan(p.wheelbase * budget / (v * v).clamp(min=1e-6))
         wheel = torch.where((v < actuation.KINEMATIC_SPEED) | (wheel.abs() <= most), wheel, torch.copysign(most, wheel))
-        accl = pid_accl(speed, v, p.a_max, p.gym_v_max, p.gym_v_min)
-        return torch.stack([actuation.servo_velocity(wheel, steer_now, p), accl], -1)
+        return torch.stack([actuation.servo_velocity(wheel, steer_now, p), accel], -1), command <= 0.0
 
-    def _read_imu(self, u, p):
+    def _ride(self, u, p, held, ramps):
+        """One substep on the ground there is: gpu_sim.sim's _ride_terrain, for every car. Returns what the tyres were given."""
+        land, before = self.land, self.x
+        lf, lr = land.load[..., 0], land.load[..., 1]
+        limit = torch.maximum(p.a_max, p.speed_loop_accel_max) * 0.5 * (lf + lr)
+        u = torch.stack([u[..., 0], torch.minimum(torch.maximum(u[..., 1], -limit), limit)], -1)
+        loaded = BatchParams({**{k: t for k, t in vars(p).items() if isinstance(t, torch.Tensor)}, 'C_Sf': p.C_Sf * lf, 'C_Sr': p.C_Sr * lr},
+                             self.device)
+        after = rk4(before, u, loaded, INTEGRATOR_DT)
+        nose = land.nose_up(p.wheelbase)
+        along, across = land.gravity(nose)
+        beta, v = after[..., 6], after[..., 3]
+        touching = (lf > 0) | (lr > 0)
+        v2 = torch.where(touching, v + (along * torch.cos(beta) + across * torch.sin(beta)) * INTEGRATOR_DT, v)
+        beta2 = torch.where(touching & (v > 0.5), beta + (across * torch.cos(beta) - along * torch.sin(beta)) / v.clamp(min=0.5) * INTEGRATOR_DT,
+                            beta)
+        stop = held & (before[..., 3] >= 0) & ((v2 < 0) | ((before[..., 3] <= HOLD) & (v2 <= HOLD)))
+        v2 = torch.where(stop, torch.zeros_like(v2), v2)
+        shrink = torch.cos(nose)
+        xy = before[..., :2] + (after[..., :2] - before[..., :2]) * shrink.unsqueeze(-1)
+        x = self.x = torch.stack([xy[..., 0], xy[..., 1], after[..., 2], v2, after[..., 4], after[..., 5], beta2], -1)
+        back = p.lr * shrink
+        (u0, w0), (u1, w1) = ((q[..., 3] * torch.cos(q[..., 6]), q[..., 3] * torch.sin(q[..., 6])) for q in (before, x))
+        cornering = (w1 - w0) / INTEGRATOR_DT + x[..., 5] * (u0 + u1) / 2
+        land.ride(ramps, x[..., 0] - back * torch.cos(x[..., 4]), x[..., 1] - back * torch.sin(x[..., 4]), x[..., 4], p.wheelbase, cornering,
+                  INTEGRATOR_DT)
+        return u, loaded
+
+    def _read_imu(self, u, p, before):
         d = (self.p.imu_offset_x - self.p.lr).view(-1, 1)
-        w, ax, ay = specific_force(self.x, st_derivative(self.x, u, p), d)
+        f = st_derivative(self.x, u, p)
+        w, ax, ay = specific_force(self.x, f, d)
+        (tilted, _), left = self._attitude(self.C), self.land.left_up + self.land.lean      # it feels the slope, and turns with the car
+        nose = tilted[..., 0]
+        ax = ax + (self.x[..., 3] - before[..., 3]) / INTEGRATOR_DT - f[..., 3] + G * torch.sin(nose)
+        ay = ay + G * torch.cos(nose) * torch.sin(left)
+        w = w * torch.cos(nose) * torch.cos(left)
         n = torch.randn(self.E, self.C, 3, generator=self.gen, device=self.device)
         reading = torch.stack([w + self.yaw_bias + n[..., 0] * self.p.imu_gyro_noise.view(-1, 1),
                                ax + n[..., 1] * self.p.imu_accel_noise.view(-1, 1),

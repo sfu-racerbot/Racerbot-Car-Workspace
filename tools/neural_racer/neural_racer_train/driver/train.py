@@ -16,7 +16,7 @@ import math
 import signal
 import sys
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import torch
@@ -236,7 +236,8 @@ class Trainer:
     def state(self):
         w = self.w
         sim = {k: v for k, v in vars(w).items() if isinstance(v, torch.Tensor) and k not in ('lines', 'length', 'heading', 'angles',
-                                                                                            'map_angles', 'limits')}
+                                                                                            'map_angles', 'limits', 'heights', 'eyes',
+                                                                                            'eye_angles', 'eye_up')}
         return {'step': self.step, 'lr': self.lr, 'scale': self.scale, 'actor': self.actor.state_dict(), 'critic': self.critic.state_dict(),
                 'opt': self.opt.state_dict(), 'rng': torch.get_rng_state(), 'gen': w.gen.get_state(), 'sim': sim,
                 'cuda': torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
@@ -244,6 +245,7 @@ class Trainer:
                 'dicts': {k: getattr(w, k) for k in ('grip', 'have', 'fails_at')},
                 'lines': {k: {n: v for n, v in vars(getattr(w, k)).items() if n != 'device'}
                           for k in ('steer_line', 'speed_line', 'imu_line')},
+                'land': {n: v for n, v in vars(w.land).items() if isinstance(v, torch.Tensor)}, 'ticks': w.ticks,
                 'past': self.past, 'past_at': self.past_at, 'cfg': asdict(self.cfg), 'world': asdict(w.cfg)}
 
     def restore(self, s):
@@ -264,6 +266,9 @@ class Trainer:
             setattr(self.w.p, k, v.to(self.device))
         for k, v in s['dicts'].items():
             setattr(self.w, k, {n: t.to(self.device) for n, t in v.items()})
+        for n, v in s['land'].items():
+            setattr(self.w.land, n, v.to(self.device))
+        self.w.land.p, self.w.ticks = replace(self.w.land.p, lean=self.w.leans), s['ticks']
         for k, v in s['lines'].items():
             for n, t in v.items():
                 setattr(getattr(self.w, k), n, t.to(self.device) if isinstance(t, torch.Tensor) else t)

@@ -24,10 +24,13 @@ import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from rclpy.time import Time
-from sensor_msgs.msg import Imu, Joy, JointState, LaserScan
+from ramp_support.core import picture_from
+from ramp_support.depth_check import CameraMount
+from ramp_support.tilt import TiltConfig, TiltEstimator
+from sensor_msgs.msg import CameraInfo, Image, Imu, Joy, JointState, LaserScan
 from std_msgs.msg import String
 
-from neural_racer.driver import core, floor, inputs, panel, session, setup_check, store
+from neural_racer.driver import camera, core, floor, inputs, panel, session, setup_check, store
 from neural_racer.driver.map_view import Line, MapView
 from neural_racer.driver.practice import Table
 
@@ -61,7 +64,14 @@ class NeuralDriverNode(Node):
         p('steering_topic', '/steering/measured')
         p('vesc_imu_topic', '/imu/vesc/data')
         p('bno_imu_topic', '/imu/bno/data')
+        p('tilt_imu_topic', '/imu/data')
         p('pose_topic', '/pf/viz/inferred_pose')
+        p('depth_topic', '')                    # empty: this car has no depth camera
+        p('camera_info_topic', '/camera/camera/depth/camera_info')
+        p('camera_x', 0.32)                     # the lens, as ramp_support's node takes it
+        p('camera_height', 0.15)
+        p('camera_pitch_up_deg', 0.0)
+        p('imu_x', 0.32)
         p('vesc_topic', '/sensors/core')
         p('intent_topic', '/drive_intent')
 
@@ -86,6 +96,8 @@ class NeuralDriverNode(Node):
             self.get_logger().error(f'REFUSING TO DRIVE: {self.refusal}')
 
         self.panel = panel.Panel()
+        self.tilt, self.focal, self.camera = TiltEstimator(TiltConfig(imu_x=float(v('imu_x')))), None, None
+        self.mount = CameraMount(float(v('camera_x')), float(v('camera_height')), math.radians(float(v('camera_pitch_up_deg'))))
         self.pose, self.joy, self.angles, self.last_tick, self.state = None, None, None, None, 'starting'
         self.announced = False
         sub = self.create_subscription
@@ -95,7 +107,12 @@ class NeuralDriverNode(Node):
         sub(JointState, v('steering_topic'), self.on_steering, qos_profile_sensor_data)
         sub(Imu, v('vesc_imu_topic'), self.on_vesc_imu, qos_profile_sensor_data)
         sub(Imu, v('bno_imu_topic'), self.on_bno_imu, qos_profile_sensor_data)
+        sub(Imu, v('tilt_imu_topic'), self.on_tilt_imu, qos_profile_sensor_data)
         sub(PoseStamped, v('pose_topic'), self.on_pose, 10)
+        if v('depth_topic'):
+            self.camera = camera.Camera(self.driver.cfg.guard.laser_x if self.driver else 0.26)
+            sub(CameraInfo, v('camera_info_topic'), self.on_camera_info, qos_profile_sensor_data)
+            sub(Image, v('depth_topic'), self.on_depth, qos_profile_sensor_data)
         sub(Joy, '/joy', self.on_joy, 10)
         try:
             from vesc_msgs.msg import VescStateStamped
@@ -113,13 +130,13 @@ class NeuralDriverNode(Node):
         view = line = table = None
         if self.run_dir is not None:
             view = MapView.from_yaml(self.run_dir / 'map.yaml')
-            line = Line.load(self.run_dir / v('line'), view)
+            line = Line.load(self.run_dir / v('line'), view, today.brake)
             table = plan.table or Table.from_line(line, today.brake_delay, today.steer_delay, today.brake)
         speed = plan.max_speed
         if self.practice:
             self.session = session.Session(table, plan.max_speed, self.card['id'], car, plan.floor, bool(v('corner_points')))
             speed = self.session.speed
-        cfg = core.DriverConfig(today.guard(max_speed=speed, steer_limit=float(v('steer_limit'))), time_trial=bool(v('time_trial')))
+        cfg = core.DriverConfig(today.guard(max_speed=speed, steer_limit=float(v('steer_limit')), laser_z=floor.LASER_Z[car]), time_trial=bool(v('time_trial')))
         self.floor = today
         self.driver = core.Driver(net, cfg, view, line, table)
         self.summary = setup_check.summary(car, self.card, plan, today, self.run_dir, self.practice, cfg.time_trial, self.shadow)
@@ -148,6 +165,25 @@ class NeuralDriverNode(Node):
     def on_bno_imu(self, m):
         a, w = m.linear_acceleration, m.angular_velocity
         self.panel.put(self.now(), bno_gyro_z=w.z, bno_acc_x=a.x, bno_acc_y=a.y, bno_acc_z=a.z)
+
+    def on_tilt_imu(self, m):
+        a, w = m.linear_acceleration, m.angular_velocity
+        stamp = Time.from_msg(m.header.stamp).nanoseconds / 1e9
+        if self.tilt.update(stamp, (a.x, a.y, a.z), (w.x, w.y, w.z), self.panel.fresh(self.now()).get('speed', 0.0)):
+            self.panel.put(self.now(), pitch=self.tilt.nose_up, roll=self.tilt.left_up, pitch_rate=float(self.tilt.rates[0]),
+                           roll_rate=float(self.tilt.rates[1]))
+
+    def on_camera_info(self, m):
+        self.focal = (m.k[0], m.k[4])
+
+    def on_depth(self, m):
+        if self.focal is None:                                          # a guessed focal length would bend the ground
+            return
+        try:
+            self.camera.put(picture_from(Time.from_msg(m.header.stamp).nanoseconds / 1e9, m.data, m.encoding, m.height, m.width,
+                                         m.step, *self.focal, self.mount, bool(m.is_bigendian)))
+        except ValueError as exc:                                       # no picture is a missing one
+            self.get_logger().error(f'depth picture not used: {exc}', throttle_duration_sec=5.0)
 
     def on_vesc(self, m):
         s = m.state
@@ -190,7 +226,11 @@ class NeuralDriverNode(Node):
             pose = (x + v * late * math.cos(yaw + w * late / 2), y + v * late * math.sin(yaw + w * late / 2), yaw + w * late)
             values.update(pose_age=age, pose_sigma=0.05, lap_sin=0.0, lap_cos=0.0)
         dt = inputs.TICK if self.last_tick is None else min(max(t - self.last_tick, 0.0), 0.1)
-        d = self.driver.tick(np.asarray(m.ranges, dtype=np.float64), self.angles, values, pose, None, dt)
+        seen = None
+        if self.camera is not None:
+            self.camera.drove(t, values.get('speed', 0.0), values.get('bno_gyro_z', values.get('vesc_gyro_z', 0.0)), dt)
+            seen = self.camera.look(t)
+        d = self.driver.tick(np.asarray(m.ranges, dtype=np.float64), self.angles, values, pose, None, dt, seen)
         self.last_tick = t
         if d.stop:
             return self.stop(d.stop)
