@@ -28,10 +28,10 @@ class DriverNet(nn.Module):
         seen = 128 + 64 + 64 + 64 + 32
         self.fuse = nn.ModuleDict({'ln': nn.LayerNorm(seen), 'fc0': nn.Linear(seen + 48 + 32, 256), 'fc1': nn.Linear(256, 128)})
         self.head = nn.ModuleDict({'act': nn.Linear(128, 2), 'cars': nn.Linear(128, 3 * inputs.CAR_SLOTS)})
-        self.log_std = nn.Parameter(torch.tensor([-1.5, -1.2]))      # training only; never exported
+        self.log_std = nn.Parameter(torch.tensor([-2.0, -1.5]))      # training only; never exported
         with torch.no_grad():
             self.head['act'].weight *= 0.01
-            self.head['act'].bias.copy_(torch.tensor([0.0, -0.5]))
+            self.head['act'].bias.copy_(torch.tensor([0.0, -1.5]))
             self.fuse['fc0'].weight[:, seen:] = 0.0
             for name, (group, _, _) in inputs.NOW.items():
                 if group in untrained:
@@ -74,7 +74,7 @@ class Critic(nn.Module):
 
 def squash(raw, steer_limit, v_cap):
     """Raw action -> (steering rad, speed m/s), as the car applies it."""
-    return torch.stack([steer_limit * torch.tanh(raw[..., 0]), v_cap * torch.sigmoid(raw[..., 1])], dim=-1)
+    return torch.stack([steer_limit * torch.tanh(raw[..., 0]), torch.minimum(inputs.SPEED_SPAN * torch.sigmoid(raw[..., 1]), v_cap)], dim=-1)
 
 
 def log_prob(raw, mean, log_std):

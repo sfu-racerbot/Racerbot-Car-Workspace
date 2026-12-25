@@ -104,5 +104,5 @@ class Network:
         limit = now[inputs.NOW_INDEX['steer_limit']] * inputs.NOW['steer_limit'][1]
         cap = now[inputs.NOW_INDEX['v_cap']] * inputs.NOW['v_cap'][1]
         cars = self._fc('head.cars', u).reshape(inputs.CAR_SLOTS, 3)
-        return Output(steering=float(limit * np.tanh(a[0])), speed=float(cap * _sigmoid(a[1])),
+        return Output(steering=float(limit * np.tanh(a[0])), speed=float(min(inputs.SPEED_SPAN * _sigmoid(a[1]), cap)),
                       cars=np.concatenate([_sigmoid(cars[:, :1]), cars[:, 1:] * 5.0], axis=1))

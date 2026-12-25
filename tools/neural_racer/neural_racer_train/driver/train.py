@@ -22,6 +22,7 @@ from pathlib import Path
 import torch
 from torch import nn
 
+from neural_racer.driver import inputs
 from neural_racer_train.driver import courses, net, world
 
 RESUBMIT = 85
@@ -32,11 +33,11 @@ HELPER_PACE = 0.65                          # of the planned speed: what both ca
 class TrainConfig:
     envs: int = 256
     cars: int = 2
-    horizon: int = 48                           # ticks per update
+    horizon: int = 64                           # ticks per update
     steps: float = 5e6                          # learner ticks in all
     follow_share: float = 0.2                   # of the steps, spent copying the follower while it fades out
     epochs: int = 3
-    batch: int = 1024
+    batch: int = 6144
     lr: float = 3e-4
     lr_least: float = 3e-5                      # in the race stage the rate follows how far each update moves the driver
     gamma: float = 0.99
@@ -44,6 +45,8 @@ class TrainConfig:
     clip: float = 0.2
     entropy: float = 0.002
     target_kl: float = 0.02
+    most_blame: float = 4.0                     # standard deviations: how much one tick can count. A touch is rare and costs a lot, and the
+                                                # few ticks before one would otherwise outvote everything else
     cars_loss: float = 0.05
     past_selves: int = 0                        # older copies of the network kept as opponents (world seats PAST), race stage
     past_every: float = 2e7                     # steps between copies
@@ -51,10 +54,10 @@ class TrainConfig:
     save_every_s: float = 600.0
 
 
-def target_raw(command, steer_limit, v_cap):
+def target_raw(command, steer_limit):
     """The raw action that makes a command."""
     steer = (command[..., 0] / steer_limit).clamp(-0.97, 0.97)
-    speed = (command[..., 1] / v_cap).clamp(0.03, 0.97)
+    speed = (command[..., 1] / inputs.SPEED_SPAN).clamp(0.02, 0.97)
     return torch.stack([torch.atanh(steer), torch.log(speed / (1 - speed))], -1)
 
 
@@ -125,7 +128,7 @@ class Trainer:
                 own = net.squash(raw, lim, cap)
                 command[:, 0] = share * lead + (1 - share) * own if share > 0.0 else own
                 self._past_drive(obs, command)
-            keep['teach'].append(target_raw(lead, lim, cap))
+            keep['teach'].append(target_raw(lead, lim))
             keep['cars'].append(cars_target(w, 3))
             out = w.step(command)
             with torch.no_grad():
@@ -180,7 +183,7 @@ class Trainer:
             ret = adv + v
             self.scale = 0.99 * self.scale + 0.01 * ret.std().clamp(min=1.0) if self.step > T * cfg.envs else ret.std().clamp(min=1.0)
             ret = (ret / self.scale).flatten()
-            adv = ((adv - adv.mean()) / (adv.std() + 1e-6)).flatten()
+            adv = ((adv - adv.mean()) / (adv.std() + 1e-6)).clamp(-cfg.most_blame, cfg.most_blame).flatten()
         flat = {k: data[k].flatten(0, 1) for k in ('raw', 'logp', 'priv', 'teach', 'cars')}
         follow = self.step <= self.follow_steps
         for group in self.opt.param_groups:
@@ -189,7 +192,8 @@ class Trainer:
         sums = {k: 0.0 for k in ('copy', 'policy', 'value', 'kl', 'cars')}
         count = 0
         for _ in range(cfg.epochs):
-            for idx in torch.randperm(n, device=self.device).split(cfg.batch):
+            # Copying gains from more, smaller steps; racing needs big ones, because a touch is rare.
+            for idx in torch.randperm(n, device=self.device).split(max(cfg.batch // 4, 1) if follow else cfg.batch):
                 mean, guess = self.actor({k: v[idx] for k, v in data['obs'].items()})
                 value = self.critic(flat['priv'][idx])
                 vloss = 0.5 * (value - ret[idx]).pow(2).mean()

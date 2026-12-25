@@ -29,8 +29,8 @@ world:
 train:
   cars: 4                         # on the track at once
   envs: 6144                      # replaced by what fir_driver.sh benchmark finds
-  horizon: 32
-  batch: 24576
+  horizon: 64
+  batch: 49152
   epochs: 3
   steps: 2.0e+9                   # learner ticks per seed: 580 days of driving
   follow_share: 0.02              # of the steps copying the line follower, which fades to nothing within them

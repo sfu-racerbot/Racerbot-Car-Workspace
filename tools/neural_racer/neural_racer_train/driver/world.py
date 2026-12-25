@@ -84,11 +84,11 @@ class WorldConfig:
 @dataclass(frozen=True)
 class Reward:
     progress: float = 1.0                       # per metre along the lap
-    crash: float = 8.0
-    crash_speed: float = 1.5                    # more per m/s
+    crash: float = 25.0                         # in metres of progress. At 8 it paid to go a little faster and touch something every 40 m
+    crash_speed: float = 4.0                    # more per m/s
     near: float = 0.15                          # per tick, at a wall; none beyond near_m
     near_m: float = 0.08
-    jerk: float = 0.05
+    jerk: float = 0.02
     idle: float = 0.02
     passed: float = 3.0
     flying: float = 0.05                        # per tick with every wheel off the ground

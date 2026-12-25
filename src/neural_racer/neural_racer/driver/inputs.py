@@ -22,7 +22,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-SPEC_VERSION = 3
+SPEC_VERSION = 4
+SPEED_SPAN = 8.0                                # m/s: the network's whole speed range. The top speed allowed only cuts it off, so that
+                                                # the same answer means the same speed whatever is allowed
 TICK = 0.025                                    # s, one LiDAR scan
 
 # --- LiDAR, by angle, so it does not depend on a scanner's beam count ----------------------------------
