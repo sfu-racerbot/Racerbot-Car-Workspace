@@ -508,6 +508,71 @@ def test_hysteresis_falls_through_when_the_previous_target_has_no_gap_left():
     assert (start, end) == (50, 70), 'nothing to stick to, so plain best score wins'
 
 
+def _ahead_and_beside(ahead_depth=3.0, beside_depth=10.0):
+    """181 one-degree beams, -90 to +90: the way out at -2..31 deg and an opening beside the car at 72..90 deg, as in
+    rb2 20261111-142036 1.2 s before it stopped nose-in (3.6 m deep against 10)."""
+    window = np.full(181, 1.0)
+    window[88:122] = ahead_depth
+    window[162:181] = beside_depth
+    return window, np.radians(np.arange(-90.0, 91.0))
+
+
+def _best(window, angles, previous, keep_deg, switch_margin=1.2, speed=2.0):
+    return gap_logic.find_best_gap(window, 2.0, previous_target_idx=previous, switch_margin=switch_margin,
+                                   ahead=gap_logic.sector_ahead(angles, math.radians(keep_deg), speed))
+
+
+def test_an_opening_beside_the_car_does_not_replace_the_one_ahead():
+    # oracle: spec, docs/gap-follow.md#keeping-the-way-out-ahead
+    window, angles = _ahead_and_beside()
+    assert _best(window, angles, 100, keep_deg=0.0) == (162, 180), 'precondition: on score alone it switches'
+    assert _best(window, angles, 100, keep_deg=60.0) == (88, 121)
+    assert _best(window, angles, 100, keep_deg=60.0, switch_margin=1.0) == (88, 121)
+
+
+def test_the_way_ahead_is_kept_when_its_edge_moves_past_the_last_aim():
+    # The car turns 3-4 degrees a scan, so the last aim can sit just outside the same opening. 10 degrees, not 11.
+    window, angles = _ahead_and_beside()
+    assert _best(window, angles, 131, keep_deg=60.0) == (88, 121)
+    assert _best(window, angles, 132, keep_deg=60.0) == (162, 180)
+
+
+def test_an_opening_on_the_right_is_treated_the_same():
+    window, angles = _ahead_and_beside()
+    assert _best(window[::-1], angles, 80, keep_deg=60.0) == (59, 92)
+
+
+def test_it_turns_to_the_side_once_the_way_ahead_is_gone():
+    # The way ahead under min_gap_distance is no longer a candidate: a real hairpin must still be taken.
+    window, angles = _ahead_and_beside(ahead_depth=1.9)
+    assert _best(window, angles, 100, keep_deg=60.0) == (162, 180)
+
+
+def test_with_no_previous_aim_the_deeper_side_opening_still_wins():
+    window, angles = _ahead_and_beside()
+    assert _best(window, angles, None, keep_deg=60.0) == (162, 180)
+
+
+def test_a_better_opening_that_reaches_into_the_sector_ahead_still_wins():
+    window, angles = _ahead_and_beside()
+    window[148:162] = 10.0                          # it now starts at 58 deg
+    assert _best(window, angles, 100, keep_deg=60.0) == (148, 180)
+
+
+def test_the_sector_ahead():
+    angles = np.radians(np.arange(-90.0, 91.0))
+    assert gap_logic.sector_ahead(angles, math.radians(60.0), 2.0) == (30, 150)
+    assert gap_logic.sector_ahead(angles, 0.0, 2.0) is None
+
+
+@pytest.mark.parametrize('speed, best', [(0.0, (162, 180)), (0.99, (162, 180)), (math.nan, (162, 180)),
+                                         (1.0, (88, 121)), (4.0, (88, 121))])
+def test_a_slow_or_stopped_car_may_still_choose_the_opening_beside_it(speed, best):
+    # Behind a 1 m/s car, a follower stopped at 43 deg to the way out kept that aim for good without this.
+    window, angles = _ahead_and_beside()
+    assert _best(window, angles, 100, keep_deg=60.0, speed=speed) == best
+
+
 def test_hysteresis_never_picks_a_candidate_that_failed_the_width_filter():
     """The sticky candidate still has to have passed min_gap_width_m --
     hysteresis chooses only among already-safe options, never resurrects
