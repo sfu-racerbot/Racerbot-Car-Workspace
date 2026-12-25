@@ -882,7 +882,8 @@ def safety_bubble(window: np.ndarray, closest_idx: int, closest_dist: float,
 
 def find_best_gap(window: np.ndarray, min_gap_distance: float,
                   angle_increment: float = 0.0, min_gap_width_m: float = 0.0,
-                  previous_target_idx: int = None, switch_margin: float = 1.0):
+                  previous_target_idx: int = None, switch_margin: float = 1.0,
+                  ahead: tuple = None):
     """Pick the best drivable opening, not just the widest one.
 
     A shallow dead end (e.g. a ~1m doorway alcove) can be angularly
@@ -910,6 +911,15 @@ def find_best_gap(window: np.ndarray, min_gap_distance: float,
     already passed every filter above (depth, post-inflation width) -- it
     cannot keep the car aimed somewhere that stopped being safe, only
     reduce how often it re-aims somewhere equally safe for no real reason.
+
+    ``ahead`` is the ``(first, last)`` index of the sector counted as ahead of the
+    car (sector_ahead), or None under 1 m/s or behind another car: every opening is
+    then compared on score alone. While the previous aim's opening is still a
+    candidate, one that lies wholly outside the sector never replaces it, however
+    well it scores. In a hard turn the LiDAR loses the wall on the inside, so an
+    opening appears beside the car that is not there (rb2 20261111-142036 and
+    -142254: it left the way out ahead for a "10 m deep" one at 81 degrees, curled
+    round the post and stopped nose-in for 12 and 14 s).
     """
     free = window > min_gap_distance
     candidates = []
@@ -946,6 +956,14 @@ def find_best_gap(window: np.ndarray, min_gap_distance: float,
         return width * avg_depth
 
     best = max(candidates, key=score)
+    if previous_target_idx is not None and ahead is not None and (best[1] < ahead[0] or best[0] > ahead[1]):
+        # The opening the car was driving at: the one its last aim is in, or within a twelfth of the sector of
+        # (8 degrees of 100), because a turning car sees an opening's edge move by a few degrees a scan.
+        def away(run):
+            return max(run[0] - previous_target_idx, previous_target_idx - run[1], 0)
+        kept = min(candidates, key=away)
+        if away(kept) <= (ahead[1] - ahead[0]) // 12:
+            return kept
     if previous_target_idx is not None and switch_margin > 1.0:
         sticky = next((run for run in candidates
                        if run[0] <= previous_target_idx <= run[1]), None)
@@ -955,10 +973,24 @@ def find_best_gap(window: np.ndarray, min_gap_distance: float,
     return best
 
 
+KEEP_AHEAD_MIN_SPEED = 1.0      # m/s
+
+
+def sector_ahead(beam_angles, half_angle: float, speed: float):
+    """``(first, last)`` index of the beams within ``half_angle`` rad of the nose, for find_best_gap's ``ahead``.
+
+    None when it does not apply: ``half_angle`` 0 (off), or ``speed`` under KEEP_AHEAD_MIN_SPEED. The LiDAR only
+    loses the inside wall in a hard turn, and a slow or stopped car must be free to try another way out."""
+    if not (half_angle > 0.0 and abs(speed) >= KEEP_AHEAD_MIN_SPEED):
+        return None
+    inside = np.flatnonzero(np.abs(beam_angles) <= half_angle)
+    return (int(inside[0]), int(inside[-1])) if inside.size else None
+
+
 def find_gap_with_fallback(window: np.ndarray, preferred_distance: float,
                            fallback_distance: float, angle_increment: float,
                            min_gap_width_m: float, previous_target_idx: int = None,
-                           switch_margin: float = 1.0):
+                           switch_margin: float = 1.0, ahead: tuple = None):
     """Find a deep gap first, then a nearer safe opening for tight corners.
 
     A fixed deep-range threshold can deadlock follow-the-gap immediately
@@ -967,7 +999,7 @@ def find_gap_with_fallback(window: np.ndarray, preferred_distance: float,
     depth; disparity extension and the post-inflation width requirement still
     apply. Returns ``(start, end, used_fallback)``.
 
-    `previous_target_idx`/`switch_margin` pass straight through to
+    `previous_target_idx`/`switch_margin`/`ahead` pass straight through to
     find_best_gap -- see its docstring. Applied independently within each
     tier (preferred vs fallback), not across the switch between them: which
     tier is even tried is already a depth-based structural decision, not a
@@ -979,7 +1011,7 @@ def find_gap_with_fallback(window: np.ndarray, preferred_distance: float,
         angle_increment=angle_increment,
         min_gap_width_m=min_gap_width_m,
         previous_target_idx=previous_target_idx,
-        switch_margin=switch_margin,
+        switch_margin=switch_margin, ahead=ahead,
     )
     if start is not None:
         return start, end, False
@@ -992,7 +1024,7 @@ def find_gap_with_fallback(window: np.ndarray, preferred_distance: float,
         angle_increment=angle_increment,
         min_gap_width_m=min_gap_width_m,
         previous_target_idx=previous_target_idx,
-        switch_margin=switch_margin,
+        switch_margin=switch_margin, ahead=ahead,
     )
     return start, end, start is not None
 

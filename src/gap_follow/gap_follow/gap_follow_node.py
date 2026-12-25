@@ -117,6 +117,7 @@ class GapFollowNode(Node):
         # wheels off the ground, before trusting this on the floor, same as
         # any other new driving parameter.
         self.declare_parameter('gap_switch_margin', 1.2)
+        self.declare_parameter('gap_keep_ahead_deg', 0.0)
         self.declare_parameter('corner_speed', 0.8)
         self.declare_parameter('max_speed', 2.5)
         self.declare_parameter('min_speed', 0.5)
@@ -451,6 +452,7 @@ class GapFollowNode(Node):
             self.get_parameter('aim_depth_bias_fallback').value)
         self.gap_switch_margin = float(
             self.get_parameter('gap_switch_margin').value)
+        self.gap_keep_ahead = math.radians(float(self.get_parameter('gap_keep_ahead_deg').value))
         self.corner_speed = float(
             self.get_parameter('corner_speed').value)
         self.max_speed = float(self.get_parameter('max_speed').value)
@@ -783,6 +785,8 @@ class GapFollowNode(Node):
                 and self.adaptive_grip_max_steering_change >= 0.0):
             raise ValueError(
                 'adaptive_grip_max_steering_change must be finite and non-negative')
+        if not 0.0 <= self.gap_keep_ahead < math.pi / 2.0:
+            raise ValueError('gap_keep_ahead_deg must be from 0 (off) to under 90')
         if not (math.isfinite(self.gap_switch_margin) and self.gap_switch_margin >= 1.0):
             raise ValueError(
                 'gap_switch_margin must be finite and at least 1.0 -- below that, a '
@@ -2786,6 +2790,10 @@ class GapFollowNode(Node):
         # Inflate each edge by half the car width plus one side's margin.
         # Remaining ranges represent valid car-center positions.
         half_width = self.car_width / 2.0 + self.effective_safety_margin
+        # The way out ahead is kept (gap_keep_ahead_deg), except behind another car: that car may be what blocks it.
+        ahead = None
+        if self.opponents is None or not self.opponents.followed_body():
+            ahead = gap_logic.sector_ahead(beam_angles, self.gap_keep_ahead, self.current_speed)
         processed = gap_logic.disparity_extend(
             window if search_window is None else search_window,
             angle_increment, self.disparity_threshold, half_width)
@@ -2802,6 +2810,7 @@ class GapFollowNode(Node):
             self.min_centerline_gap_width,
             previous_target_idx=self.previous_target_idx,
             switch_margin=self.gap_switch_margin,
+            ahead=ahead,
         )
         target = gap_logic.aim_within_gap(
             processed, gap_start, gap_end, beam_angles,

@@ -142,6 +142,7 @@ REQUIRED_PARAMS = frozenset((
     "forward_stop_clearance",
     "forward_stop_fov_deg",
     "gap_switch_margin",
+    "gap_keep_ahead_deg",
     "laser_offset_x",
     "laser_offset_y",
     "max_acceleration",
@@ -221,7 +222,9 @@ STATIC_GATE_PARAMS = ("opponent_follow_static_radial_speed", "opponent_follow_st
                       "swept_clearance_reach", "swept_clearance_reach_rate",
                       # near-wall speed (2026-12-24): 0 is the behaviour before it existed
                       "near_wall_speed", "near_wall_margin", "near_wall_full_clearance",
-                      "near_wall_fov_deg")
+                      "near_wall_fov_deg",
+                      # keep the opening ahead (2026-12-25): 0 is the behaviour before it existed
+                      "gap_keep_ahead_deg")
 
 # Parameters added after the first real-car run of the October 2026 rework,
 # with the value that reproduces the behaviour from before they existed. Lets
@@ -230,6 +233,7 @@ STATIC_GATE_PARAMS = ("opponent_follow_static_radial_speed", "opponent_follow_st
 LEGACY_VALUES = {
     'swept_clearance_reach': 0.0,
     'swept_clearance_reach_rate': 2.0,
+    'gap_keep_ahead_deg': 0.0,
     'near_wall_speed': 0.0,
     'near_wall_margin': 0.03,
     'near_wall_full_clearance': 0.10,
@@ -518,6 +522,11 @@ class GapController:
         closest_idx, closest_dist = gap_logic.closest_valid(window, window_valid)
         half_width = p["car_width"] / 2.0 + effective_margin
 
+        # As in gap_follow_node: the way out ahead is kept, except behind another car.
+        ahead = None
+        if self.opponents is None or not self.opponents.followed_body():
+            ahead = gap_logic.sector_ahead(beam_angles, math.radians(p["gap_keep_ahead_deg"]), float(current_speed))
+
         def select(search_window):
             processed = gap_logic.disparity_extend(
                 search_window, self.lidar.angle_increment,
@@ -530,7 +539,8 @@ class GapController:
                 processed, p["min_gap_distance"], p["fallback_min_gap_distance"],
                 self.lidar.angle_increment, p["min_centerline_gap_width"],
                 previous_target_idx=self.previous_target_idx,
-                switch_margin=p["gap_switch_margin"])
+                switch_margin=p["gap_switch_margin"],
+                ahead=ahead)
 
         follow_cap = math.inf
         alongside_cap = math.inf

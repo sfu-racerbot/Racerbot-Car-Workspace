@@ -471,6 +471,7 @@ apex, only change the car's pace approaching one.
 | `min_centerline_gap_width` | `0.10` m | Minimum center corridor remaining after obstacle inflation |
 | `min_gap_distance` / `fallback_min_gap_distance` | `2.0` / `0.8` m | Preferred depth and tight-corner fallback depth |
 | `gap_switch_margin` | `1.2` | Hysteresis: how much better a new candidate must score than the one containing the previous tick's aim before the car re-aims. `1.0` disables it |
+| `gap_keep_ahead_deg` | `50.0` deg | From 1 m/s up and with no car to follow, while the opening the car is driving at is still there, one lying wholly further than this to the side never replaces it (see [Keeping the way out ahead](../../docs/gap-follow.md#keeping-the-way-out-ahead)). `0.0` disables it |
 | `max_speed` / `min_speed` / `corner_speed` | `2.5` / `0.8` / `1.1` m/s | Normal speed range and fallback cap. Shipped YAML since 2026-10-27: `5.0` / `1.429` / `2.143` m/s (were `3.5` / `1.0` / `1.5`; see [race defaults](../../docs/gap-follow.md#race-defaults-2026-10-27)) |
 | `enable_adaptive_width` / `adaptive_width_narrow` / `adaptive_width_reference` | `true` / `1.4` / `2.6` m | Live corridor-width sensing (see below); the sensed-width range the two knobs after it scale between |
 | `min_safety_margin` | `0.18` m (== `safety_margin`, i.e. off) | Floor `safety_margin` may shrink to on a sensed-narrow straight |

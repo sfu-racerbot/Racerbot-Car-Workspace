@@ -95,6 +95,12 @@ gap_follow_node:
     # first answer (needs a genuine 20% edge to win), not a value measured
     # against a real weaving log -- validate low-speed before trusting it.
     gap_switch_margin: 1.2
+    # The opening the car is driving at is kept while it is still there, unless the better one is within this many
+    # degrees of the nose. In a hard turn the LiDAR loses the wall on the inside, and an opening appears beside the
+    # car that is not there: twice on 2026-11-11 car 2 left the way out ahead for one at 81 deg and stopped nose-in
+    # (docs/gap-follow.md#keeping-the-way-out-ahead). Only from 1 m/s up and with no car to follow. 0 = off.
+    # Simulator and replay only, not yet on the floor.
+    gap_keep_ahead_deg: 50.0
     # The cap that actually governs most of a lap here. On the 2026-08-06
     # run the car was in the corner fallback for ~120 of its ~150 driving
     # ticks, so it spent most of its time pinned to this value rather than to
