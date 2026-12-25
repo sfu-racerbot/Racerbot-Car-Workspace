@@ -366,6 +366,29 @@ def test_the_gyro_turns_with_the_nose(plant):
     assert p.terrain_cars[0].nose_up == pytest.approx(SLOPE, abs=0.01)
 
 
+def test_yawing_on_a_slope_turns_about_the_vertical(plant):
+    """A car turning on the ramp turns about the map's up, wherever its own axes point: at every sample the gyro's vector,
+    turned into the map by the plant's attitude, has the yaw rate along z. Nose up and turning left, that shows as a turn
+    about the car's own forward axis too: + yaw rate x sin(nose)."""
+    p = plant(T.Terrain((ramp(x=-3.0, up=3.0, top=2.0, down=3.0, height=0.45),)))
+    p.reset(at(-2.4), speeds=[1.0])
+    imu = TiltImu(p, wander=(0.0, 0.0), offset=0.0)
+    along = []
+    for k in range(40):
+        p.step([(0.25, 1.0)])
+        car, truth = p.terrain_cars[0], p.truth(0)
+        got = imu.samples((k + 1) * 0.025)
+        if k > 15 and car.front[0] < 0.44:
+            gyro = np.mean([w for _, _, w in got], axis=0)
+            world = T.rotation(truth[4], car.nose_up, car.left_up + car.lean) @ gyro
+            along.append((world[2], truth[5], abs(car.nose_up), gyro[0] - car.rates[1], truth[5] * math.sin(car.nose_up)))
+    along = np.array(along)
+    assert len(along) > 10 and along[:, 1].min() > 0.5 and along[:, 2].max() > 0.1
+    noise = 4 * p.calibration.imu_gyro_noise / math.sqrt(5)
+    np.testing.assert_allclose(along[:, 0], along[:, 1], atol=noise + 0.03)
+    assert np.mean(along[:, 3]) == pytest.approx(np.mean(along[:, 4]), abs=0.04)
+
+
 # --- refusals -----------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize('field, value', [('wall_height', 0.0), ('lidar_height', float('nan')), ('suspension_hz', -1.0),
