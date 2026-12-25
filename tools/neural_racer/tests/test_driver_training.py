@@ -3,6 +3,7 @@
 Runner: python3 -m pytest tools/neural_racer/tests/test_driver_training.py -v   (needs PyTorch and the simulator)
 """
 import copy
+from dataclasses import replace
 import json
 import math
 from pathlib import Path
@@ -70,6 +71,23 @@ def test_a_run_cut_into_pieces_ends_exactly_where_an_uncut_one_does(library, tmp
     assert all(torch.equal(a[k], b[k]) for k in a)
     with pytest.raises(SystemExit, match='other settings'):
         train.train(config(lr=1e-3), WORLD, library, parts, resume=True, log=str)
+
+
+def test_what_it_learns_from_is_what_it_saw_when_it_acted(library, monkeypatch):
+    """Every tick, the last ones before a crash above all: a reset must not reach back into what was kept."""
+    t = train.Trainer(config(follow_share=0.0, horizon=80), replace(WORLD, seconds=1.0), library)
+    saw, observe = [], t.w.observe
+
+    def watched():
+        o = observe()
+        saw.append({k: v[:, 0].clone() for k, v in o.items()})
+        return o
+    monkeypatch.setattr(t.w, 'observe', watched)
+    data = t.rollout()
+    assert data['end'].sum() > 10
+    for k, kept in data['obs'].items():
+        assert torch.equal(kept, torch.cat([o[k] for o in saw])), k
+    assert torch.allclose(t.critic(data['priv'].flatten(0, 1)), data['value'].flatten(), atol=1e-5)
 
 
 def test_older_copies_of_the_network_drive_their_own_seats(library):

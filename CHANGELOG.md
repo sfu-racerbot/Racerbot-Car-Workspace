@@ -11,7 +11,17 @@ changes and new/removed parameters called out explicitly. Upstream
 submodule bumps don't go here (see `docs/git-setup.md`) — this file is
 for changes the team made.
 
-## 2026-12-24 (latest): simulated car 2 steers when the real one does
+## 2026-12-25 (latest): Neural Racer can drive by itself, once it is trained
+
+A second network in `neural_racer`: it steers and sets the speed itself, on the map racer's map and line, with other cars and ramps. **Not trained yet, never run on a car or under ROS.** The full training waits for a person's name in `tools/neural_racer/driver_training.yaml`. Guide: [docs/neural-racer-driver.md](docs/neural-racer-driver.md).
+
+- **New node `neural_driver_node`** in `neural_racer`. LB and an emergency brake check every command. `neural_racer_node` is unchanged.
+- **New launch file `racerbot_launch neural_race_launch.py`:** practice (`practice:=true`), race on a save (`track:=`), `time_trial:=`, `shadow:=`, `corner_points:=`, `camera:=`. It stops on an option it does not know.
+- **New commands:** `ros2 run neural_racer driver_benchmark` (time and memory on a Jetson), `ros2 run neural_racer approve_driver`, `ros2 run racerbot_car race_save` (`save`, `list`, `show`, `use`).
+- **New training,** `tools/neural_racer/neural_racer_train/driver/`, and its cluster steps, `slurm/fir_driver.sh`.
+- **No existing driver, launch file or car setting changes.**
+
+## 2026-12-24: simulated car 2 steers when the real one does
 
 Simulator only; no car config or driving code changed. Replayed against 43 recorded drives kept out of the fit, car 2's position error after 4 s fell 17 to 41% and its yaw rate error 26 to 36%. How, and what is still uncertain: [docs/sim-calibration.md](docs/sim-calibration.md#steering-that-answers-sooner-car-2-2026-12-24).
 

@@ -113,7 +113,7 @@ class Trainer:
         self._remember()
         for _ in range(T):
             obs = w.observe() if self.obs is None else self.obs
-            mine = {k: v[:, 0] for k, v in obs.items()}
+            mine = {k: v[:, 0].clone() for k, v in obs.items()}         # a reset clears the simulator's own history in place
             with torch.no_grad():
                 mean, _ = self.actor(mine)
                 raw = mean + torch.exp(self.actor.log_std) * torch.randn(mean.shape, device=self.device)
@@ -201,7 +201,7 @@ class Trainer:
                     sums['copy'] += float(copy)
                 else:
                     logp = net.log_prob(flat['raw'][idx], mean, self.actor.log_std)
-                    ratio = torch.exp(logp - flat['logp'][idx])
+                    ratio = torch.exp((logp - flat['logp'][idx]).clamp(-20.0, 20.0))    # one odd tick must not end a run of days
                     a = adv[idx]
                     ploss = -torch.minimum(ratio * a, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * a).mean()
                     loss = loss + ploss - cfg.entropy * self.actor.log_std.sum()
