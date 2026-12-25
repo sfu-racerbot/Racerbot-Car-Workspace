@@ -13,6 +13,6 @@ ramp_node:
     wheelbase: 0.325           # m
     wall_height: 0.30          # m. The course walls. MEASURE: not in the repo
     top_speed: 3.0             # m/s, a car with a depth camera: what it can stop from inside the ground the camera sees
-    # A car without a depth camera can't see over a crest. 0.0 leaves its scan alone, so it stops for the floor ahead of a
-    # ramp as it does today. 1.0 lets it creep over, and it can bump a stopped car past the top: only alone on the course.
+    # A car without a depth camera can't see over a crest. 0.0 leaves its scan alone, so it
+    # drives as it does today. 1.0 lets it creep over, and it can bump a stopped car past the top: only alone on the course.
     unconfirmed_speed: 0.0

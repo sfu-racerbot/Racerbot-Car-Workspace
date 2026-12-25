@@ -109,9 +109,28 @@ Neural Racer does not use it yet. It can read the same two topics with `ramp_sup
 
 ### Car 1 has no depth camera
 
-By default it stops for a ramp as it does today. `unconfirmed_speed: 1.0` in `ramps.yaml` lets it creep over on tilt and map alone. It cannot see a car standing past the top and bumps into it at about 1 m/s, so use it **only when it is alone on the course**.
+By default its scan is left alone, so it drives as it does today. `unconfirmed_speed: 1.0` in `ramps.yaml` lets it creep over on tilt and map alone. It cannot see a car standing past the top and bumps into it at about 1 m/s, so use it **only when it is alone on the course**.
 
-RESULTS_HERE
+### What the simulator says
+
+Car 2, 12 courses with ramps from 8 to 25 %, 18 cm high (one 10 cm, one a 30 cm bridge). `tools/f1tenth_sim/ramp_trials.py`, 2026-12-25.
+
+| | Today's drivers | With `ramps:=true` |
+|---|---|---|
+| Gap follow, two laps | 14 of 24 runs finish, 9 touch a wall | 24 of 24, none touch |
+| Map racer, two laps | 14 of 24 finish, the rest stop for the ramp for good | 24 of 24, none touch |
+| Gap follow, a car stopped on or just past the ramp | touched in 71 of 192 tries, at up to 4.9 m/s | 0 of 192 |
+| Map racer, the same | touched in 58 of 192, at up to 3.5 m/s | 0 of 192 |
+| Gap follow, a lap with no ramp | 13.5 s | 17.4 s |
+| Map racer, a lap with no ramp | 17.2 s | 18.8 s |
+
+- **It is slow.** The last two rows are the price of the 3 m/s limit. On top of that, a ramp costs gap follow about 3 s and the map racer about 7 s, most of it at 0.5 m/s near the top.
+- The courses the other way round: 26 of 26 single laps finish.
+- With the ramps marked on the map as well: 13 of 13.
+- With the camera bolted on up to 3° crooked: 16 of 16 laps finish, and 0 of 48 stopped cars are touched.
+- Car 1 today finishes 24 of 26 single laps, and gap follow touches a wall twice. With `unconfirmed_speed: 1.0` it finishes 26 of 26.
+
+The map racer here follows a perfect position. On the car the particle filter gives it, and nobody knows how well that holds on a ramp.
 
 ## Floor test
 
