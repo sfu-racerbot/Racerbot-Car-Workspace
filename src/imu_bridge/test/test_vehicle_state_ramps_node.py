@@ -50,12 +50,12 @@ def test_with_it_on_the_slope_reads_as_nothing_and_the_flat_is_untouched(given):
 
 
 def test_speeding_up_on_the_flat_is_not_taken_for_a_slope(monkeypatch):
-    """2.5 s at 3 m/s^2. Without the wheels the accelerometer alone would tip the estimate by 5 degrees."""
+    """3 s at 3 m/s^2. Without the wheels the accelerometer alone would tip the estimate past 4 degrees."""
     rclpy.init(args=['--ros-args', '-p', 'remove_gravity:=true'])
     node = module.VehicleStateNode()
     got = []
     monkeypatch.setattr(node.est, 'on_imu', lambda source, t, stamp, x, z, w: got.append(x))
-    for k in range(600):
+    for k in range(700):
         push = 0.0 if k < 100 else 3.0
         wheels = Odometry()
         wheels.twist.twist.linear.x = max(k - 100, 0) * 0.015
@@ -64,5 +64,5 @@ def test_speeding_up_on_the_flat_is_not_taken_for_a_slope(monkeypatch):
         msg.header.stamp.sec, msg.header.stamp.nanosec = 10 + k // 200, k % 200 * 5_000_000
         msg.linear_acceleration.x, msg.linear_acceleration.z = push, G
         node._on_imu('bno', msg)
-    assert got == [0.0] * 100 + [3.0] * 500
+    assert got == [0.0] * 100 + [3.0] * 600
     node.destroy_node()

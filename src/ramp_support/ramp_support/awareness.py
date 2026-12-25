@@ -21,6 +21,7 @@ The rules, in order:
    1.4 m/s. For driving alone only.
 5. A cleared beam reads as no return (inf): the drivers then neither brake for it nor take it for a car. How far the ground
    ahead was really seen goes into ``speed_limit``: the car can always stop inside it.
+6. With no fresh tilt the car keeps to ``blind_speed``, and with no picture either, a car with a camera stops.
 
 It only ever takes away returns that some evidence explains. The driver keeps its own brakes, on the scan it is given.
 """
