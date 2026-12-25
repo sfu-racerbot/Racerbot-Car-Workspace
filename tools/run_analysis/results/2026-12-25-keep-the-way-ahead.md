@@ -23,6 +23,8 @@ So neither braking nor turning in was late. Today's code, given the recorded sca
 
 **The controller was not slow.** From a scan arriving to the drive command going out took 1-7 ms in the middle case on most runs, with a new decision every 25 ms. The car itself takes about 50-75 ms to steer and 100 ms to change speed.
 
+**How often the rule changes the choice.** Over the 29 recorded gap follow runs of both cars it changed 138 of 73,661 scans, about 3.5 s in all. The two longest, 0.53 and 0.55 s, are the approaches to these two stops. The rest are 28 short ones of 0.33 s or less.
+
 ## The U-turn in the simulator
 
 Car 2 starts from the recorded pose and speed with small random offsets, 60 starts a row. The simulated LiDAR loses the inner wall the way the recordings show. The row number says how many scans later in the turn it starts.
