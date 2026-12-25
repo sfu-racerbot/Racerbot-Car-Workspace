@@ -4,7 +4,8 @@
     2. corners        the coach (practice.py) moves each corner's speed and its brake, turn-in and speed-up points
 
 A lap that is not clean takes the top speed down a step in part 1, and puts the coach's last changes back in part 2.
-Two in a row that are not clean end the session: the car drives on at the last speed that worked, and says so.
+Letting go of LB on the way round counts as one, because that is how a person stops a car that has hit something. Two in a
+row that are not clean end the session: the car drives on at the last speed that worked, and says so.
 Race launches then allow no more than `clean_speed`, the fastest step with three clean laps in a row.
 """
 import json
@@ -20,6 +21,7 @@ STEPS = (1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0)     # m/s
 CLEAN_LAPS = 3
 HELD_MOST = 0.01                                # share of a lap's ticks the guard may have braked for something
 FILE = 'neural_racer_practice.json'
+UNDER_WAY = 1.0                                 # m into a lap from which a stop counts against it
 HELD = ('brake', 'creep', 'stop')               # 'grip' and 'cap' are limits doing their job, not trouble
 
 
@@ -46,13 +48,15 @@ class Session:
         self.splits = np.zeros(len(self.table.corners))
         self.last_s, self.last_t, self.covered = None, t, 0.0
 
-    def interrupted(self):
-        """LB was let go: the lap in progress is worth nothing, for or against."""
+    def interrupted(self, t: float) -> str | None:
+        """The car was stopped at time t, by LB or by itself. In the middle of a lap that means something went wrong there, and
+        only the person knows what: the lap counts as not clean, its changes go back, and the next one starts afresh."""
+        line = None
+        if self.t0 is not None and self.covered > UNDER_WAY:
+            self.trouble = self.trouble or 'stopped on the way'
+            line = self._finish(t)
         self._new_lap(None)
-
-    def touched(self):
-        """A person or an impact sensor says the car hit something."""
-        self.trouble, self.trouble_at = 'touched', self.last_s
+        return line
 
     def tick(self, t: float, s: float | None, held_by: str, stopped: bool = False) -> str | None:
         """One driven tick at time t (s), s metres round the lap (None without a position). Returns a line when a lap ends."""
@@ -92,7 +96,7 @@ class Session:
         why = self.trouble
         if why is None and self.held > HELD_MOST * self.ticks:
             why = f'braked for something {100 * self.held / self.ticks:.0f}% of the lap'
-        clean, lap_s = why is None, t - self.t0
+        clean, lap_s = why is None, 0.0 if math.isnan(self.t0) else t - self.t0
         self.laps.append({'time': round(lap_s, 3), 'clean': clean, 'speed': self.speed, 'why': why or '', 'phase': self.phase})
         said = f'lap {len(self.laps)}: {lap_s:.2f} s at up to {self.speed:.1f} m/s, ' + ('clean' if clean else f'not clean ({why})')
         if self.finished:

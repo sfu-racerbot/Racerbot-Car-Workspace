@@ -119,7 +119,7 @@ def test_training_refuses_an_unsigned_setup_and_runs_a_signed_one(tmp_path, libr
 
 
 @pytest.mark.parametrize('change, match', [
-    (lambda d: d.update(ramps=True), 'slopes'), (lambda d: d.update(cars=['rb3']), 'cars must be'),
+    (lambda d: d.update(ramps=True), 'unknown keys'), (lambda d: d.update(cars=['rb3']), 'cars must be'),
     (lambda d: d['train'].update(stepz=3), 'unknown keys'), (lambda d: d['world']['seats'].update(past=0.9), 'add up to 1'),
     (lambda d: d['train'].update(past_selves=0), 'past'), (lambda d: d['train'].update(follow_share=0.7), 'drive alone'),
     (lambda d: d['courses'].update(folded=2_000_000_000), 'held-out'), (lambda d: d['world'].update(v_cap=[1.0, 12.0]), 'v_cap'),

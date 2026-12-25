@@ -270,7 +270,11 @@ class NeuralDriverNode(Node):
         if self.driver is not None:
             self.driver.reset()
         if self.session is not None:
-            self.session.interrupted()
+            said = self.session.interrupted(self.now())
+            if said:
+                self.get_logger().info(said)
+                self.driver.with_speed(self.session.speed)
+                self.session.write(self.run_dir)
         self.last_tick = None
         if why != self.state:
             self.get_logger().info(f'stopped: {why}')

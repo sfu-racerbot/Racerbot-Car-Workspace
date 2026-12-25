@@ -8,7 +8,7 @@ cars: [rb1, rb2]                  # one network for both; every run draws one, a
 seeds: [0, 1, 2]                  # trained apart, and the best on courses it never saw is kept
 
 courses:                          # the race-day course is held out and refused here (heldout.yaml)
-  folded: 3000                    # tight, folded ones like the club's
+  folded: 3000                    # tight, folded ones like the club's. Every third made-up course gets one or two ramps, where they fit
   loops: 500                      # larger, open ones
   club: true                      # car 2's three scanned club courses that are not held out
 
@@ -39,7 +39,5 @@ train:
   past_selves: 6
   past_every: 1.0e+8
   archive_every: 1.0e+8           # steps between the snapshots that are raced while it trains
-
-ramps: false                      # true is refused until the simulator has slopes (its own task)
 
 signed_off_by: null               # a person's name. No script and no AI fills this in

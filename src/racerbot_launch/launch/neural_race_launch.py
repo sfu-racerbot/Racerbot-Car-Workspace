@@ -18,7 +18,7 @@ import sys
 from ament_index_python.packages import get_package_share_directory
 
 DEFAULTS = {'track': '', 'run_dir': '', 'practice': 'false', 'time_trial': 'false', 'max_speed': '0', 'model': '', 'shadow': 'false',
-            'corner_points': 'true', 'imu': 'true', 'start': 'anywhere'}
+            'corner_points': 'true', 'camera': 'auto', 'imu': 'true', 'start': 'anywhere'}
 
 
 def flag(name, value):
@@ -55,6 +55,20 @@ def choose_course(track, run_dir, practice, car):
     return folder
 
 
+def camera_parameters(option, has_camera, ramps):
+    """The depth camera's topics and lens place, or {} to drive without one. `ramps` is this car's ramp_node settings."""
+    if str(option).strip().lower() != 'auto' and not flag('camera', option):
+        return {}
+    if not has_camera:
+        if str(option).strip().lower() == 'auto':
+            return {}
+        raise RuntimeError('camera:=true, but this car has no depth camera')
+    missing = [k for k in ('camera_x', 'camera_height') if k not in ramps]
+    if missing:
+        raise RuntimeError(f"this car's calibration/ramps.yaml does not say where its depth camera is: {', '.join(missing)}")
+    return {k: ramps[k] for k in ('depth_topic', 'camera_info_topic', 'camera_x', 'camera_height', 'camera_pitch_up_deg') if k in ramps}
+
+
 def driver_parameters(car, folder, values, steer_limit):
     """neural_driver_node's parameters for these launch options."""
     speed = float(values['max_speed'])
@@ -77,6 +91,8 @@ def generate_launch_description():
     from pure_pursuit.race_line import line_problem
     from racerbot_car import race_save
     from racerbot_car.layers import effective_values, launch_car_id, layered
+    from racerbot_car.profile import CameraRealSense, load_profile
+    from ramp_support.geometry import ramps_file
 
     wrong = unknown_options(sys.argv)
     if wrong:
@@ -98,13 +114,16 @@ def generate_launch_description():
         gap = effective_values(layered(share('gap_follow', 'config', 'gap_follow.yaml'), 'gap_follow.yaml', car), 'gap_follow_node')
         pursuit = effective_values(layered(share('pure_pursuit', 'config', 'pure_pursuit.yaml'), 'pure_pursuit.yaml', car),
                                    'pure_pursuit_node')
+        ramps = effective_values(layered(share('ramp_support', 'config', 'ramps.yaml'), 'ramps.yaml', car), 'ramp_node')
+        camera = camera_parameters(values['camera'], isinstance(load_profile(car).camera, CameraRealSense), ramps)
         imu = flag('imu', values['imu'])
+        slopes = {'remove_gravity': 'true'} if ramps_file(os.path.join(folder, 'map.yaml')).is_file() else {}
         actions = []
         if imu:
             hardware, _ = select_imu_hardware('auto')
             actions.append(IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(share('imu_bridge', 'launch', 'vehicle_state_launch.py')),
-                launch_arguments={'hardware': hardware, 'publish_odom_tf': 'false'}.items()))
+                launch_arguments={'hardware': hardware, 'publish_odom_tf': 'false', **slopes}.items()))
         actions.append(IncludeLaunchDescription(
             PythonLaunchDescriptionSource(share('racerbot_launch', 'launch', 'localize_run_launch.py')),
             launch_arguments={'map_yaml': os.path.join(folder, 'map.yaml'), 'standalone': 'true',
@@ -113,7 +132,7 @@ def generate_launch_description():
                       parameters=[{**run_commands.seeder_parameters(folder, values['start'], float(pursuit.get('laser_offset_x', 0.26)),
                                                                     float(pursuit.get('laser_offset_y', 0.0))), 'give_up_sec': 120.0}])
         driver = Node(package='neural_racer', executable='neural_driver_node', name='neural_driver_node', output='screen',
-                      parameters=[driver_parameters(car, folder, values, gap['max_steering_angle'])])
+                      parameters=[{**driver_parameters(car, folder, values, gap['max_steering_angle']), **camera}])
 
         def after_seed(event, _context):
             if event.returncode == 0:

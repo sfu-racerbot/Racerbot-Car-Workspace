@@ -7,7 +7,7 @@ import yaml
 from neural_racer_train import learn
 from neural_racer_train.driver import courses, train, world
 
-KEYS = {'cars', 'seeds', 'courses', 'world', 'train', 'ramps', 'signed_off_by'}
+KEYS = {'cars', 'seeds', 'courses', 'world', 'train', 'signed_off_by'}
 SEATS = {'nobody': world.NOBODY, 'parked': world.PARKED, 'steady': world.STEADY, 'weave': world.WEAVE, 'stopper': world.STOPPER,
          'past': world.PAST}
 FASTEST = 9.0                                   # m/s, more than the motor controller allows
@@ -32,8 +32,6 @@ def load(path) -> dict:
     missing = KEYS - set(d)
     if missing:
         raise SetupError(f'missing {sorted(missing)}')
-    if d['ramps'] is not False:
-        raise SetupError('ramps: true needs slopes in the training simulator, which it does not have yet')
     if not d['cars'] or set(d['cars']) - set(world.STEER_LIMIT):
         raise SetupError(f'cars must be from {sorted(world.STEER_LIMIT)}')
     seeds = d['seeds']

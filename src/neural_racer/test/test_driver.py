@@ -15,6 +15,7 @@ from neural_racer.driver.map_view import Line, MapView
 from neural_racer.driver.network import Network, Output
 from neural_racer.driver.others import Finder
 from racerbot_car import race_save, venue
+from ramp_support.geometry import ramps_file
 
 ANGLES = np.linspace(-inputs.FOV / 2, inputs.FOV / 2, 1081)
 EVERYTHING = {n: 0.1 for n, (g, _, _) in inputs.NOW.items() if g is not None}
@@ -376,8 +377,9 @@ def laps(s, n, speed=2.0, held=(), touch=(), t=0.0, dt=0.025):
     for k in range(n):
         m = 0.0
         while m < L:
-            if k in touch and 20.0 < m < 20.0 + speed * dt:
-                s.touched()
+            if k in touch and 20.0 < m <= 20.0 + speed * dt:             # it hits something, and LB is let go
+                said.append(s.interrupted(t))
+                break
             line = s.tick(t, m, 'brake' if k in held and 20.0 < m < 20.0 + speed else 'network')
             if line:
                 said.append(line)
@@ -402,17 +404,30 @@ def test_two_bad_laps_end_practice_at_the_last_proven_speed():
     s = session.Session(two_corners(), 3.0, 'm', 'rb2')
     _, t = laps(s, 8)
     assert s.speed == 2.0 and s.clean_speed == 1.5
-    laps(s, 5, touch=(1, 2), t=t)
+    said, _ = laps(s, 3, touch=(0, 1), t=t)
+    assert sum('stopped on the way' in line for line in said) == 2
     assert s.finished and s.speed == s.clean_speed == 1.5
 
 
-def test_letting_go_of_lb_voids_the_lap():
+def test_letting_go_of_lb_counts_only_on_the_way_round():
     s = session.Session(two_corners(), 2.0, 'm', 'rb2')
+    assert s.interrupted(0.0) is None and s.laps == []                   # before the first metre
+    s.tick(0.0, 5.0, 'network')
+    assert s.interrupted(0.1) is None and s.laps == [] and s.bad == 0
     _, t = laps(s, 2)
-    assert len(s.laps) == 0
-    s.interrupted()
-    laps(s, 2, t=t)
-    assert len(s.laps) == 0 and s.bad == 0
+    s.interrupted(t)
+    assert [n['clean'] for n in s.laps] == [False] and s.bad == 1
+    laps(s, 3, t=t)
+    assert s.bad == 0 and s.laps[-1]['clean']
+
+
+def test_a_stop_on_the_way_puts_back_what_that_lap_tried():
+    s = session.Session(two_corners(), 1.0, 'm', 'rb2')
+    _, t = laps(s, 5)
+    assert s.phase == 'corners' and s.coach.trial
+    tried = {k: (n, v) for k, (n, v, _) in s.coach.trial.items()}
+    laps(s, 1, touch=(0,), t=t)
+    assert all(getattr(s.table.corners[k], n) != v or k in s.coach.trial for k, (n, v) in tried.items()) and s.laps[-1]['clean'] is False
 
 
 # --- floor, saves, what a launch may do --------------------------------------------------------------------------------------------
@@ -440,7 +455,7 @@ def car(tmp_path, monkeypatch):
     run = tmp_path / 'run'
     run.mkdir()
     (run / 'map.yaml').write_text('image: map.pgm\nresolution: 0.05\norigin: [0, 0, 0]\n')
-    for name in ('map.pgm', 'raceline_raw.csv', 'raceline_profiled.csv', 'race_line.json'):
+    for name in ('map.pgm', 'raceline_raw.csv', 'raceline_profiled.csv', 'race_line.json', ramps_file('map.yaml').name):
         (run / name).write_text(name)
     s = session.Session(two_corners(), 2.0, 'model-1', 'rb2')
     laps(s, 8)
@@ -456,6 +471,7 @@ def test_a_save_is_loaded_back_whole_and_old_ones_stay(car):
     assert race_save.resolve('rb2', 'atrium') == second and race_save.saves('rb2', 'atrium') == [second, first]
     race_save.use('rb2', 'atrium', first.name)
     assert race_save.resolve('rb2', 'atrium') == first
+    assert ramps_file(first / 'map.yaml').is_file(), 'a save without its ramps is a course the driver thinks is flat'
     assert (first / 'map.pgm').read_text() == 'map.pgm' and session.read(first)['clean_speed'] == 1.5
     with pytest.raises(race_save.SaveError, match='no save'):
         race_save.use('rb2', 'atrium', '../../x')

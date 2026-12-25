@@ -25,7 +25,7 @@ from . import paths, venue
 PRACTICE = 'neural_racer_practice.json'
 LAST = 'last_practice.json'                     # data/<car>/race_saves/: the run directory last practised on
 NEEDED = ('map.yaml', 'raceline_raw.csv', 'raceline_profiled.csv', PRACTICE)
-EXTRA = ('race_line.json', 'raceline_floor_test.csv', 'start_pose.yaml', 'ramps.yaml')
+EXTRA = ('race_line.json', 'raceline_floor_test.csv', 'start_pose.yaml', 'map_ramps.yaml')        # the last one: ramp_support's ramps_file(map.yaml)
 CLEAN_LAPS = 3
 NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,39}')
 

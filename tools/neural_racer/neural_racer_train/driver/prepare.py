@@ -1,5 +1,5 @@
 """The floors, courses and racing lines every comparison races on, for each car: the venue tuner run on hidden floors, and a
-line planned from what it found, exactly as on race day.
+line planned from what it found and from a lap gap follow drove, exactly as on race day.
 
 Each car gets the courses it can steer. Car 1 turns less tightly than car 2, and no line that keeps its limits fits
 round any of car 2's courses, so car 1 races its own course and made-up ones instead. Both also get made-up courses with
@@ -8,6 +8,7 @@ ramps, marked on the map as on race day. OUT/<car>/tracks.json lists them.
     python -m neural_racer_train.driver.prepare --out SETTINGS --car rb1 --car rb2 --workers 12
 """
 import argparse
+import csv
 import json
 import os
 from pathlib import Path
@@ -23,7 +24,6 @@ from neural_racer_train.driver import courses, gate, race
 from ramp_support import geometry
 
 WANTED = {'made_': 3, 'ramp_': 2}               # made-up courses per car, flat and with ramps, from seeds that training refuses
-
 
 TRIES = 120
 
@@ -41,6 +41,37 @@ def course_folder(source: Path, target: Path) -> None:
     rows = [r for r in source.with_name(f'{source.name}_centerline.csv').read_text().splitlines() if r and not r.startswith('#')]
     xy = [','.join(r.replace(';', ',').split(',')[:2]) for r in rows if r.lstrip()[0] in '-0123456789.']
     (target / 'raceline_raw.csv').write_text('x,y\n' + '\n'.join(xy) + '\n')
+
+
+def driven_lap(rows: list):
+    """The second lap of a gap follow trace, as map_course records it on race day, or None if it did not lap twice cleanly."""
+    if not rows or any(r['contact'] == '1' for r in rows):
+        return None
+    xy = np.array([[float(r['x']), float(r['y'])] for r in rows])
+    away, cuts = False, []
+    for i, d in enumerate(np.hypot(*(xy - xy[0]).T)):
+        away = away or d > 3.0
+        if away and d < 0.6:
+            cuts.append(i)
+            away = False
+    return xy[cuts[0]:cuts[1]] if len(cuts) >= 2 else None
+
+
+def drive_line(car: str, source: Path, target: Path) -> str:
+    """Replace a course's centre line by the lap gap follow drives at mapping pace, where it drives one. Says which it is."""
+    trace = target / 'trace.csv'
+    subprocess.run([sys.executable, str(common.REPO / 'tools/f1tenth_sim/trace_gap.py'), '--car', car, '--track', str(source), '--laps', '2',
+                    '--timeout', '180', '--set', 'enable_opponent_awareness=false', '--out', str(trace)],
+                   env={**os.environ, 'RACERBOT_CAR': car}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    lap = None
+    if trace.exists():
+        with open(trace) as f:
+            lap = driven_lap(list(csv.DictReader(f)))
+        trace.unlink()
+    if lap is None:
+        return 'centre line'
+    (target / 'raceline_raw.csv').write_text('x,y\n' + ''.join(f'{x:.4f},{y:.4f}\n' for x, y in lap))
+    return "gap follow's second lap"
 
 
 def write_course(folder: Path, name: str, raster: tracks.RasterTrack) -> Path:
@@ -86,7 +117,10 @@ def main(argv=None) -> int:
         root = a.out.resolve() / car
         names = list(race.TRACKS_FOR[car])
         for track in names:
-            course_folder(race.eval_gap.MAPS_DIR / track, root / 'raw' / track / 'run')
+            target = root / 'raw' / track / 'run'
+            if not (target / 'raceline_raw.csv').exists():
+                course_folder(race.eval_gap.MAPS_DIR / track, target)
+                print(f'{car} {track}: from the {drive_line(car, race.eval_gap.MAPS_DIR / track, target)}', flush=True)
 
         def stage(what, some):
             return subprocess.run([sys.executable, str(common.REPO / 'tools/f1tenth_sim/venue_compare.py'), '--out', str(root),

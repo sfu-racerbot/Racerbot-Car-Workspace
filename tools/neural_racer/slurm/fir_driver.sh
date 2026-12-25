@@ -25,7 +25,7 @@ SETUP="${REPO}/${NR_DRIVER_SETUP:-tools/neural_racer/driver_training.yaml}"
 BASE="${RUNS}/${RUN}"
 DRY="${NR_DRY_RUN:-0}"
 PATHS="${REPO}/tools/neural_racer:${REPO}/tools/f1tenth_sim:${REPO}/src/neural_racer:${REPO}/src/gap_follow:${REPO}/src/pure_pursuit"
-PATHS="${PATHS}:${REPO}/src/racerbot_car:${REPO}/src/car_explorer:${REPO}/src/drive_intent:${REPO}/src/imu_bridge:${REPO}/.sim/f1tenth_gym:${REPO}/.sim/python"
+PATHS="${PATHS}:${REPO}/src/ramp_support:${REPO}/src/racerbot_car:${REPO}/src/car_explorer:${REPO}/src/drive_intent:${REPO}/src/imu_bridge:${REPO}/.sim/f1tenth_gym:${REPO}/.sim/python"
 JOB_ENV="NR_REPO=${REPO},NR_PYTHON_MODULE=${NR_PYTHON_MODULE},NR_RUNS_ROOT=${RUNS},PYTHONPATH=${PATHS}"
 
 sb() {
