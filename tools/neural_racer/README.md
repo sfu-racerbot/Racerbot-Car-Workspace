@@ -29,6 +29,11 @@ This folder trains the policy that `src/neural_racer` runs on the car. Nothing h
 | `check_mutations.py` | proves the key tests fail against a deliberate break |
 | `tests/` | the test suite |
 
+## Ramps
+
+`BatchedRaceSim(..., terrain=TerrainParams())` trains on ramps, with the tilt the car would report in `sim.tilt`. How to put
+ramps on tracks, what it costs and what is a guess: [docs/ramps.md](../../docs/ramps.md).
+
 ## Running the tests
 
 PyTorch is needed. On the Jetson it isn't installed system-wide, so install it privately into a folder that's ignored by git. This is for tests only; nothing on the car uses it.

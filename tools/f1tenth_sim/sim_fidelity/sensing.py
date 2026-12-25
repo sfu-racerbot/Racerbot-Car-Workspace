@@ -240,3 +240,67 @@ class ScanSensor:
                 values[dropped] = math.inf
                 self.dropped_beams += count
         return self.delay.push(values)
+
+
+class TiltImu:
+    """The BNO085 on a car that tilts: 3-axis specific force and turn rates in the car's axes, for the tilt estimator.
+
+    What it adds to the plant's true motion, all from five recorded runs of 2026-11-11 (both cars, level floor; the numbers
+    are docs/ramps.md's "How well the tilt is known"):
+
+    * white noise per sample, the calibration's ``imu_gyro_noise`` and ``imu_accel_noise``, on every axis;
+    * a wandering tilt of the readings (``wander``, time constant ``wander_s``): the estimator's error on a level floor was
+      1.4 to 1.8 deg (one standard deviation) nose up and 2.2 to 3.6 deg sideways, fading over about half a second;
+    * a steady offset for the run (``offset``): it moved by 1 to 3 deg between standing and driving.
+
+    Samples come at ``rate_hz`` and are handed over with the tick they fall in.
+    """
+
+    def __init__(self, plant, index: int = 0, seed: int = 0, rate_hz: float = 200.0,
+                 wander=(math.radians(1.5), math.radians(2.8)), wander_s: float = 0.45, offset: float = math.radians(1.5)):
+        self.plant, self.index = plant, index
+        self.rng = np.random.default_rng([seed, 59])
+        self.period = 1.0 / rate_hz
+        self.wander, self.wander_s = np.asarray(wander, dtype=float), float(wander_s)
+        self._tilt = np.zeros(2)
+        self._offset = self.rng.normal(0.0, offset, 2) if offset > 0 else np.zeros(2)
+        self._driving = 0.0
+        self._last = None
+        self._attitude = None
+
+    def _noisy(self, acc, gyro):
+        cal, rng = self.plant.calibration, self.rng
+        return acc + rng.normal(0.0, cal.imu_accel_noise, 3), gyro + rng.normal(0.0, cal.imu_gyro_noise, 3)
+
+    def samples(self, now: float):
+        """[(t, acc, gyro)] since the last call, up to ``now``: the plant's motion over the last tick, evenly spread."""
+        car = self.plant.terrain_cars[self.index]
+        truth = self.plant.truth(self.index)
+        attitude = np.array([car.nose_up, car.left_up])
+        if self._last is None:
+            self._last, self._attitude = now, attitude
+            nose, left = attitude
+            return [(now, *self._noisy(9.81 * np.array([math.sin(nose), math.sin(left) * math.cos(nose),
+                                                        math.cos(nose) * math.cos(left)]), np.zeros(3)))]
+        span = now - self._last
+        n = max(1, int(round(span / self.period)))
+        dt = span / n
+        speed, yaw_rate = float(truth[3]), float(truth[5])
+        self._driving += (min(speed, 1.0) - self._driving) * min(1.0, span)       # the offset comes with driving
+        out = []
+        dx = self.plant.calibration.imu_offset_x - float(self.plant.params.lr)
+        for k in range(1, n + 1):
+            fade = math.exp(-dt / self.wander_s)
+            self._tilt = fade * self._tilt + math.sqrt(1.0 - fade * fade) * self.rng.normal(0.0, self.wander)
+            nose, left = self._attitude + (attitude - self._attitude) * k / n
+            seen = np.array([nose, left]) + self._tilt + self._offset * self._driving
+            nose_rate, left_rate = (attitude - self._attitude) / span
+            a = car.acceleration
+            acc = np.array([a[0] - yaw_rate ** 2 * dx + 9.81 * math.sin(seen[0]),
+                            a[1] + 9.81 * math.sin(seen[1]) * math.cos(seen[0]),
+                            a[2] + 9.81 * math.cos(seen[0]) * math.cos(seen[1])])
+            gyro = np.array([left_rate - yaw_rate * math.sin(nose), -nose_rate * math.cos(left) + yaw_rate * math.sin(left),
+                             yaw_rate * math.cos(nose) * math.cos(left)])
+            out.append((self._last + k * dt, *self._noisy(acc, gyro)))
+        self._last, self._attitude = now, attitude
+        return out

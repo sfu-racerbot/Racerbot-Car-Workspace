@@ -266,10 +266,11 @@ class FidelityPlant:
         control_dt: float,
         calibration: CarCalibration | None = None,
         degrade_agents: frozenset[int] = frozenset({0}),
-        *, car_id: str | None = None,
+        *, car_id: str | None = None, terrain=None,
     ):
         calibration = calibration or calibration_for_car(car_id)
         self.env = env
+        self._terrain_seed = seed
         self.profile = profile
         self.calibration = calibration
         self.num_agents = num_agents
@@ -367,6 +368,15 @@ class FidelityPlant:
         self._distance_transform = distance_transform
         self._contact_dt = self._load_contact_walls()
 
+        # Ramps (terrain.Terrain): None is the flat floor, and then nothing below is used.
+        self.terrain = terrain
+        self.terrain_cars = None
+        if terrain is not None:
+            from .terrain import install
+            self.terrain_cars = install(self, terrain)
+            self._terrain_rngs = [np.random.default_rng([seed, 31, i]) for i in range(num_agents)]
+            self.scan_hits = [None] * num_agents      # what each beam met (terrain.HIT_*), for metrics only
+
         # Contacts found, and undone, inside the last gym step (_stop_contacts): every car
         # for the observation, and the wall ones for wall_contacts().
         self._stopped: set[int] = set()
@@ -421,7 +431,12 @@ class FidelityPlant:
             states[:, 3] = np.asarray(speeds, dtype=float)
             states[:, 4] = poses[:, 2]
             options = {"states": states}
+        if self.terrain is not None:
+            self._stand_on_terrain(poses)
         obs, info = self.env.reset(options=options)
+        if self.terrain is not None:
+            self._stand_on_terrain(self.env.unwrapped.sim.state.poses)
+            self._terrain_rngs = [np.random.default_rng([self._terrain_seed, 31, i]) for i in range(self.num_agents)]
         self._contacted = set()
         self._stopped = set()
         self._stopped_at_wall = set()
@@ -433,6 +448,13 @@ class FidelityPlant:
             self.pose_sensors[index].reset()
             self.scan_sensors[index].reset()
         return self._observe(obs), info
+
+    def _stand_on_terrain(self, poses) -> None:
+        lr = float(self.params.lr)
+        for car, (x, y, yaw) in zip(self.terrain_cars, np.asarray(poses, dtype=float)):
+            car.reset(x - lr * math.cos(yaw), y - lr * math.sin(yaw), yaw)
+        self.env.unwrapped.sim.integrator_fn.restart()
+        self.terrain_commands[:] = [0.0] * self.num_agents
 
     def close(self) -> None:
         self.env.close()
@@ -472,11 +494,15 @@ class FidelityPlant:
             steering = self.calibration.physical_steering(steering)
 
             if self.profile.speed_loop_model:
-                speed = self._measured_speed_loop(speed, measured_speed)
+                speed = self._measured_speed_loop(speed, measured_speed, index)
 
             if self.profile.grip_envelope and self._tyres is None:
                 accel = longitudinal_accel(speed, measured_speed, self.params)
+                floor = self.grip[index].scale
+                if self.terrain is not None:      # a light car over a crest corners less, a loaded one more
+                    self.grip[index].scale = floor * min(max(sum(self.terrain_cars[index].load) / 2, 0.02), 1.5)
                 steering = self.grip[index].apply(steering, measured_speed, accel)
+                self.grip[index].scale = floor
 
             if self.profile.servo_model:
                 actions[index, 0] = self.servos[index].velocity(
@@ -489,7 +515,7 @@ class FidelityPlant:
         obs, reward, done, truncated, info = self.env.step(actions)
         return self._observe(obs), reward, done, truncated, info
 
-    def _measured_speed_loop(self, command: float, measured: float) -> float:
+    def _measured_speed_loop(self, command: float, measured: float, index: int = 0) -> float:
         """The gym speed command that makes gym's ``pid_accl`` produce this
         car's measured acceleration for ``command``.
 
@@ -502,9 +528,17 @@ class FidelityPlant:
         integrator and accel limit still apply unchanged.
         """
         diff = command - measured
-        if measured <= 0.0 and command <= 0.0:
+        if self.terrain is not None:
+            self.terrain_commands[index] = command
+        elif measured <= 0.0 and command <= 0.0:
             return command
         accel = speed_loop_accel(self.calibration, command, measured)
+        if self.terrain is not None:
+            accel = self.terrain_cars[index].motor_accel(accel, self.control_dt)
+            diff = accel      # the sign that picks gym's gain below: the motor may push against the speed error
+            if measured <= 0.0:      # gym's gains at a standstill or rolling back
+                gain = 2.0 * self.params.a_max / (self.params.v_max if accel > 0.0 else -self.params.v_min)
+                return measured + accel / gain
         if diff >= 0.0:
             gym_gain = 10.0 * self.params.a_max / self.params.v_max
         else:
@@ -668,6 +702,12 @@ class FidelityPlant:
             self._contacted |= contact
         contact = self._contacted
 
+        if self.terrain is not None:
+            obs = {key: (dict(value) if isinstance(value, dict) else value) for key, value in obs.items()}
+            for index in range(self.num_agents):
+                obs[f"agent_{index}"]["scan"] = self._terrain_scan(index)
+            degraded = dict(obs)
+
         for index in range(self.num_agents):
             key = f"agent_{index}"
             agent = obs[key]
@@ -698,6 +738,38 @@ class FidelityPlant:
             agent["scan"] = self.scan_sensors[index].update(agent["scan"])
             degraded[key] = agent
         return degraded
+
+    def cast_from(self, index: int, forward: float, up: float, directions, max_range: float):
+        """(ranges, what was hit) for unit rays in the car's axes from a sensor ``forward`` of the rear axle and ``up``
+        above the ground: walls, ground and the other cars. Exact, no noise."""
+        from .terrain import body_box, cast, sensor_origin
+        simulator = self.env.unwrapped.sim
+        field, lr = simulator.scan_sims[index], float(self.params.lr)
+        poses = np.asarray(simulator.state.poses, dtype=float)
+
+        def rear(i):
+            shrink = math.cos(self.terrain_cars[i].nose_up)
+            x, y, yaw = poses[i]
+            return x - lr * shrink * math.cos(yaw), y - lr * shrink * math.sin(yaw), yaw
+        origin, R = sensor_origin(self.terrain_cars[index], *rear(index), forward, up)
+        cal = self.calibration
+        boxes = [body_box(self.terrain_cars[i], *rear(i), cal.physical_wheelbase / 2, cal.body_length, cal.body_width)
+                 for i in range(self.num_agents) if i != index]
+        info = (field.orig_x, field.orig_y, field.orig_c, field.orig_s, float(field.map_height), float(field.map_width),
+                float(field.map_resolution))
+        return cast(origin, np.asarray(directions, dtype=float) @ R.T, self.terrain.array, self.terrain.config.wall_height,
+                    np.asarray(field.dt, dtype=float), info, float(field.eps), float(max_range),
+                    np.array(boxes, dtype=float).reshape(-1, 15))
+
+    def _terrain_scan(self, index: int) -> np.ndarray:
+        """The LiDAR's scan from the tilted car, with the scanner's own noise, in place of gym's flat one."""
+        field = self.env.unwrapped.sim.scan_sims[index]
+        angles = field.angle_min + np.arange(field.num_beams) * field.get_increment()
+        directions = np.column_stack((np.cos(angles), np.sin(angles), np.zeros(angles.size)))
+        ranges, self.scan_hits[index] = self.cast_from(
+            index, self.calibration.lidar_offset_x, self.terrain.config.lidar_height, directions, field.max_range)
+        noisy = ranges + self._terrain_rngs[index].normal(0.0, field.std_dev, ranges.size)
+        return np.clip(noisy, field.min_range, field.max_range).astype(np.float32)
 
     def set_grip_scale(self, scale: float, index: int | None = None) -> None:
         """Make the floor ``scale`` times as grippy as calibrated from the next step on, for one car or all (a
@@ -748,6 +820,9 @@ class FidelityPlant:
             report["contact_steps"] = self.chassis_contact_steps
         if self.profile.contact_stop:
             report["contact_stops"] = self.contact_stops
+        if self.terrain is not None:
+            report["airborne_s"] = round(self.terrain_cars[0].airborne_s, 3)
+            report["min_axle_load"] = round(self.terrain_cars[0].min_load, 3)
         if self.profile.grip_envelope:
             report.update(self.grip[0].report())
         if self.profile.sensor_error:
