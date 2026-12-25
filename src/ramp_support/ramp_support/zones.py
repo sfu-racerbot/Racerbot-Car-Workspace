@@ -70,7 +70,9 @@ class RampZones:
                     continue
                 v_crest = crest_speed(change, c.max_flight)
                 a_t = c.approach_decel * c.latency
-                limit = min(limit, -a_t + math.sqrt((a_t + v_crest) ** 2 + 2 * c.approach_decel * max(distance, 0.0)))
+                # v t + (v^2 - v_crest^2) / 2a = distance. Nearer than the latency covers, a command no longer matters.
+                stops = -a_t + math.sqrt(a_t ** 2 + v_crest ** 2 + 2 * c.approach_decel * max(distance, 0.0))
+                limit = min(limit, max(stops, v_crest))
         return limit
 
     def expected_floor(self, x, y, yaw, wheelbase, lidar_x, lidar_height, angles, reach=6.0, step=0.05):
