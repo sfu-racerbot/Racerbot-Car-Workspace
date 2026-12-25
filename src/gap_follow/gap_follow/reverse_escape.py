@@ -15,16 +15,19 @@ node's own deadman path commands zero. Rules (docs/gap-follow.md#reverse-escape)
    to idle the moment it is not blocked, the deadman is released or the car moves.
 2. waiting -> reversing after ``wait_sec`` of continuous waiting, only if the rear quarters are clear, at least 0.20 m
    was driven forward recently and attempts < ``max_attempts``. Target = min(``max_distance``, ground driven).
-3. reversing: -``speed``; the measured |speed| * dt is integrated; it ends (-> settling, 0.0 that tick) at the
-   target, after ``max_time``, when the rear quarters stop being clear, or when the speed is stale or not finite, or
-   when the scan interval cannot be measured (``dt`` not finite or <= 0: a zero, repeated or older stamp, or a gap
-   the node refuses at 0.25 s): nothing would be counted, so the reverse would never end.
+3. reversing: -``speed``; the measured |speed| * dt is integrated; it ends (-> settling, 0.0 that tick) when what is
+   left of the target is what the car rolls after a zero command (``COAST_SEC`` at its present speed), after
+   ``max_time``, when the rear quarters stop being clear, when the speed is stale or not finite, or when the scan
+   interval cannot be measured (``dt`` not finite or <= 0: a zero, repeated or older stamp, or a gap the node
+   refuses at 0.25 s): nothing would be counted, so the reverse would never end.
 4. Deadman released at any time: None, idle; the attempt still counts.
 5. settling: 0.0 for ``settle_sec``, then cooldown: None for ``cooldown_sec`` (normal driving, no new reverse).
 6. At most ``max_attempts`` reverses until ``note_forward`` has been fed ``rearm_progress`` metres; then the count
    resets. After the last attempt the state is 'exhausted': a car that cannot get out stays stopped.
 7. Constructor refuses a speed outside (0, 0.5], max_distance outside (0, 0.6], wait_sec < 0.5, max_attempts
    outside 1..3 and the other bounds below.
+8. After a reverse the car drives off at ``LEAVE_SPEED`` at most until it has made ``LEAVE_DISTANCE`` of forward
+   progress: it is close to what it was stuck on, and hard acceleration at full lock runs wide into it.
 """
 
 import math
@@ -35,6 +38,9 @@ from gap_follow import gap_logic
 
 MIN_RECENT_FORWARD_M = 0.20     # m driven forward recently before a reverse is allowed (rule 2)
 STOPPED_SPEED = 0.1             # m/s (rule 1)
+LEAVE_SPEED = 0.8               # m/s, the most the car drives off at after a reverse (rule 8)
+LEAVE_DISTANCE = 1.0            # m of forward progress before that ends (rule 8)
+COAST_SEC = 0.35                # the car keeps rolling this long after a zero command (rule 3): it stops asking early
 
 
 def _finite(x):
@@ -42,7 +48,7 @@ def _finite(x):
 
 
 class ReverseEscape:
-    def __init__(self, *, wait_sec=1.0, speed=0.30, max_distance=0.35, max_time=1.6, settle_sec=0.3,
+    def __init__(self, *, wait_sec=0.5, speed=0.30, max_distance=0.35, max_time=1.6, settle_sec=0.3,
                  cooldown_sec=4.0, max_attempts=2, rearm_progress=3.0, rear_quarter_clearance=0.10):
         if not (math.isfinite(speed) and 0.0 < speed <= 0.5):
             raise ValueError(f'speed must be finite and in (0, 0.5] m/s, got {speed!r}')
@@ -81,6 +87,10 @@ class ReverseEscape:
             self._progress = 0.0
             if self.state == 'exhausted':
                 self.state = 'idle'
+
+    def speed_ceiling(self):
+        """The most the normal controller may drive at now (rule 8); inf when the escape has nothing to say."""
+        return LEAVE_SPEED if self.attempts > 0 and self._progress < LEAVE_DISTANCE else math.inf
 
     def _end_reverse(self):
         self.state = 'settling'
@@ -127,7 +137,8 @@ class ReverseEscape:
                 return 0.0
             self._elapsed += dt
             self.remaining -= abs(measured_speed) * dt
-            if not rear_quarter_clear or self.remaining <= 0.0 or self._elapsed >= self.max_time:
+            if (not rear_quarter_clear or self.remaining <= abs(measured_speed) * COAST_SEC
+                    or self._elapsed >= self.max_time):
                 self._end_reverse()
                 return 0.0
             return -self.speed

@@ -17,6 +17,7 @@ Pure numpy + gap_logic + PyYAML: no gym import, importable unsourced.
 
 from __future__ import annotations
 
+from collections import deque
 import math
 from pathlib import Path
 import sys
@@ -27,6 +28,7 @@ import yaml
 from gap_follow import gap_logic
 from gap_follow import launch_boost
 from gap_follow import opponent_tracking
+from gap_follow import reverse_escape
 
 CONTROL_DT = 0.025
 ROOT = Path(__file__).resolve().parents[2]
@@ -48,13 +50,18 @@ NOT_MIRRORED = {
     # sample to time out (docs/gap-follow.md#steering-damping-gyro).
     "imu_topic", "imu_status_topic", "imu_timeout_sec",
     'fused_odom_topic', 'wheel_odom_topic', 'imu_traction_timeout_sec',
-    # Reverse escape (2026-11-13): the simulators never command negative speed, so the mirror does not model it.
-    'enable_reverse_escape', 'reverse_escape_speed', 'reverse_escape_max_distance', 'reverse_escape_max_time',
-    'reverse_escape_wait_sec', 'reverse_escape_settle_sec', 'reverse_escape_cooldown_sec',
-    'reverse_escape_max_attempts', 'reverse_escape_rearm_progress', 'reverse_escape_rear_quarter_clearance',
-    'reverse_escape_rear_band_lo_deg', 'reverse_escape_rear_band_hi_deg',
 }
 
+
+# The reverse escape (gap_follow/reverse_escape.py), as shipped: off. Parameter sets recorded
+# before it existed replay with these.
+REVERSE_DEFAULTS = {
+    'enable_reverse_escape': False, 'reverse_escape_speed': 0.30, 'reverse_escape_max_distance': 0.35,
+    'reverse_escape_max_time': 1.6, 'reverse_escape_wait_sec': 0.5, 'reverse_escape_settle_sec': 0.3,
+    'reverse_escape_cooldown_sec': 4.0, 'reverse_escape_max_attempts': 2, 'reverse_escape_rearm_progress': 3.0,
+    'reverse_escape_rear_quarter_clearance': 0.10, 'reverse_escape_rear_band_lo_deg': 95.0,
+    'reverse_escape_rear_band_hi_deg': 130.0, 'reverse_escape_with_other_cars': False,
+}
 
 # Every parameter GapController reads. test_gap_mirror.py checks the YAML
 # provides each one and that nothing else in the YAML goes unread.
@@ -211,7 +218,7 @@ REQUIRED_PARAMS = frozenset((
     "opponent_follow_hold_min_travel",
     "swept_clearance_reach",
     "swept_clearance_reach_rate",
-))
+)) | frozenset(REVERSE_DEFAULTS)
 
 
 STATIC_GATE_PARAMS = ("opponent_follow_static_radial_speed", "opponent_follow_static_tangential_speed",
@@ -345,7 +352,7 @@ class GapController:
     def __init__(self, params: dict, lidar):
         # Parameter sets recorded before the static-confirmation gate existed (replay fixtures, older runs) have
         # the gate off, exactly as LEGACY_VALUES says; every other missing parameter is still an error.
-        params = {**{name: LEGACY_VALUES[name] for name in STATIC_GATE_PARAMS}, **params}
+        params = {**{name: LEGACY_VALUES[name] for name in STATIC_GATE_PARAMS}, **REVERSE_DEFAULTS, **params}
         missing = sorted(REQUIRED_PARAMS - set(params))
         if missing:
             raise KeyError(f"GapController is missing parameters: {missing}")
@@ -401,8 +408,49 @@ class GapController:
             self.p['imu_traction_min_speed'], self.p['imu_traction_max_hold_sec'])
         self.impact_latch = gap_logic.ImpactLatch(
             self.p['imu_impact_threshold'], self.p['imu_impact_min_samples'])
+        # Reverse escape, built as gap_follow_node builds it: no state machine at all while it is off.
+        self.reverse = None if not self.p['enable_reverse_escape'] else reverse_escape.ReverseEscape(
+            **{name: self.p[f'reverse_escape_{name}'] for name in (
+                'wait_sec', 'speed', 'max_distance', 'max_time', 'settle_sec', 'cooldown_sec', 'max_attempts',
+                'rearm_progress', 'rear_quarter_clearance')})
+        self._rev_hint = False
+        self._rev_ring = deque(maxlen=1 + round(3.0 / CONTROL_DT))   # signed metres per scan, the last 3 s
 
-    def command(self, scan, current_speed, step, yaw_rate=None, measured_steering=None,
+    def command(self, scan, current_speed, step, lb_pressed=True, **inputs):
+        """One scan tick: the forward controller's command, or the reverse escape's when it has the car.
+
+        Arguments as _drive_command's. The reverse escape wraps it as gap_follow_node._publish_drive does."""
+        self._rev_hint = False
+        steering, speed = self._drive_command(scan, current_speed, step, lb_pressed=lb_pressed, **inputs)
+        if self.reverse is None:
+            return steering, speed
+        p = self.p
+        step_m = float(current_speed) * CONTROL_DT
+        self._rev_ring.append(step_m)
+        self.reverse.note_forward(step_m)
+        clear, _detail = reverse_escape.rear_quarter_clear(
+            scan, self.lidar.angle_min, self.lidar.angle_increment, self.lidar.range_min,
+            car_width=p['car_width'], car_length=p['car_length'], wheelbase=p['wheelbase'],
+            laser_offset_x=p['laser_offset_x'], laser_offset_y=p['laser_offset_y'],
+            clearance=p['reverse_escape_rear_quarter_clearance'],
+            band_deg=(p['reverse_escape_rear_band_lo_deg'], p['reverse_escape_rear_band_hi_deg']))
+        allowed = self.opponents is None or p['reverse_escape_with_other_cars']
+        out = self.reverse.step(
+            dt=CONTROL_DT, deadman=lb_pressed is True, blocked_ahead=bool(self._rev_hint and speed == 0.0),
+            measured_speed=float(current_speed),
+            rear_quarter_clear=bool(clear and allowed and not self.impact_latch.latched),
+            recent_forward_m=max(0.0, sum(self._rev_ring)))
+        if out is None:
+            speed = min(speed, self.reverse.speed_ceiling())
+            self.last_commanded_speed = speed
+            return steering, speed
+        self.steering_basis = 0.0
+        self.last_commanded_speed = out
+        self.binding_cap = 'reverse'
+        self.telemetry.update(binding='reverse')
+        return 0.0, out
+
+    def _drive_command(self, scan, current_speed, step, yaw_rate=None, measured_steering=None,
                 fused_speed=None, horizontal_accel=None, lb_pressed=True):
         """Caller supplies horizontal force (m/s²), or None when untrusted.
 
@@ -595,6 +643,8 @@ class GapController:
                 tel["follow_cap"] = follow_cap
 
         if gap_start is None:
+            # Boxed in: a TTC trip alone stops as ttc_brake on the car and does not arm the reverse escape.
+            self._rev_hint = emergency_tripped or not ttc_tripped
             return self._stop(step, "no_safe_gap")
 
         if emergency_tripped or ttc_tripped:
@@ -761,6 +811,7 @@ class GapController:
         # Flank creep, as in gap_follow_node: crawl away from a wall alongside
         # when the body's own arc is clear; never on an emergency/TTC tick,
         # and not a launch.
+        flank_creeping = False
         if (p["flank_creep_length"] > 0.0 and clearance_speed <= 0.0
                 and not creeping and not (emergency_tripped or ttc_tripped)
                 and gap_logic.body_arc_free_distance(
@@ -771,7 +822,7 @@ class GapController:
                     p["laser_offset_y"],
                     max_length=p["flank_creep_length"]) == math.inf):
             clearance_speed = p["escape_creep_speed"]
-            creeping = True
+            creeping = flank_creeping = True
             launching = False
             self.launch_boost.end("flank_creep")
 
@@ -857,6 +908,7 @@ class GapController:
             if binding in ('accel', 'traction', 'traction_off'):
                 binding = 'curve' if normal_speed <= clearance_speed else 'clearance'
         self.binding_cap = binding
+        self._rev_hint = reverse_escape.blocked_by_clearance(speed, clearance_speed, flank_creeping, ttc_tripped)
         tel.update(target_angle=target_angle, target_distance=target_distance,
                    gap_width=(gap_end - gap_start + 1) * self.lidar.angle_increment,
                    fallback=used_fallback, creeping=creeping,

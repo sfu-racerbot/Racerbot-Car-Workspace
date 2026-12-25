@@ -264,7 +264,7 @@ class GapFollowNode(Node):
         self.declare_parameter('reverse_escape_speed', 0.30)
         self.declare_parameter('reverse_escape_max_distance', 0.35)
         self.declare_parameter('reverse_escape_max_time', 1.6)
-        self.declare_parameter('reverse_escape_wait_sec', 1.0)
+        self.declare_parameter('reverse_escape_wait_sec', 0.5)
         self.declare_parameter('reverse_escape_settle_sec', 0.3)
         self.declare_parameter('reverse_escape_cooldown_sec', 4.0)
         self.declare_parameter('reverse_escape_max_attempts', 2)
@@ -272,6 +272,7 @@ class GapFollowNode(Node):
         self.declare_parameter('reverse_escape_rear_quarter_clearance', 0.10)
         self.declare_parameter('reverse_escape_rear_band_lo_deg', 95.0)
         self.declare_parameter('reverse_escape_rear_band_hi_deg', 130.0)
+        self.declare_parameter('reverse_escape_with_other_cars', False)
 
         # Cornering anticipation: an extra speed cap from how much the
         # chosen gap's near-only bearing (gap_logic.near_gap_bearing)
@@ -698,6 +699,7 @@ class GapFollowNode(Node):
                 and math.pi - 1e-9 <= self.near_wall_fov <= math.radians(270.0) + 1e-9):
             raise RuntimeError('near_wall_fov_deg must be finite and within [180, 270]')
         self.enable_reverse_escape = bool(self.get_parameter('enable_reverse_escape').value)
+        self.reverse_with_other_cars = bool(self.get_parameter('reverse_escape_with_other_cars').value)
         self.reverse_rear_clearance = float(self.get_parameter('reverse_escape_rear_quarter_clearance').value)
         self.reverse_band = (float(self.get_parameter('reverse_escape_rear_band_lo_deg').value),
                              float(self.get_parameter('reverse_escape_rear_band_hi_deg').value))
@@ -1542,7 +1544,10 @@ class GapFollowNode(Node):
             laser_offset_x=self.laser_offset_x, laser_offset_y=self.laser_offset_y,
             clearance=self.reverse_rear_clearance, band_deg=self.reverse_band)
         # A hard impact while backing ends the reverse like a blocked rear quarter does.
-        self._rev_rear_clear = bool(clear and not self.impact_latch.latched)
+        # Another car can sit straight behind, in the 90 deg the LiDAR does not see, so with other cars on the
+        # track (opponent awareness on) "clear" is something it cannot know.
+        alone = self.opponents is None or self.reverse_with_other_cars
+        self._rev_rear_clear = bool(clear and alone and not self.impact_latch.latched)
 
     def _reverse_override(self, speed: float):
         """The reverse escape's command for this tick, or None. Called from _publish_drive, which every scan
@@ -2918,6 +2923,8 @@ class GapFollowNode(Node):
                 # (_scan_step stops first, and the machine is also given it) gates this one like any other.
                 self.steering_basis = 0.0
                 steering_angle, speed = 0.0, override
+            else:
+                speed = min(speed, self.reverse.speed_ceiling())
         if now is None:
             now = self.get_clock().now()
         if math.isfinite(speed) and math.isfinite(steering_angle):
