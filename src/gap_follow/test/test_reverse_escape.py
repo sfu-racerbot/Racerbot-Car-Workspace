@@ -5,7 +5,7 @@ import random
 
 import pytest
 
-from gap_follow.reverse_escape import ReverseEscape
+from gap_follow.reverse_escape import COAST_SEC, LEAVE_DISTANCE, LEAVE_SPEED, ReverseEscape
 
 DT = 0.025
 
@@ -101,16 +101,32 @@ def test_rule3_commands_minus_speed_and_ends_at_the_distance():
         if esc.state == 'settling':
             break
     assert esc.state == 'settling' and cmds[-1] == 0.0
-    # closed form: 0.35 m at 0.30 m/s is 1.1667 s = 46.67 ticks of 0.025 s; the tick that reaches it is the 47th.
-    assert len(cmds) == 47
+    # closed form: it stops asking when what is left is what the car rolls on, 0.30 m/s x 0.35 s = 0.105 m, so after
+    # 0.245 m = 0.8167 s = 32.67 ticks of 0.025 s; the tick that reaches it is the 33rd. (47 before COAST_SEC, when
+    # the simulated car rolled 0.12 m past the limit.)
+    assert COAST_SEC == 0.35
+    assert len(cmds) == 33
+
+
+def test_rule3_a_car_rolling_faster_stops_asking_earlier():
+    # twice the speed leaves twice the roll: 0.35 - 0.60 x 0.35 = 0.14 m = 9.33 ticks at 0.60 m/s, so the 10th
+    esc = ReverseEscape(speed=0.30, max_distance=0.35)
+    to_reversing(esc)
+    n = 0
+    while esc.state == 'reversing':
+        esc.step(dt=DT, deadman=True, blocked_ahead=True, measured_speed=-0.60, rear_quarter_clear=True,
+                 recent_forward_m=1.0)
+        n += 1
+        assert n < 100
+    assert n == 10
 
 
 def test_rule3_remaining_distance_is_target_minus_the_integral_of_measured_speed():
     esc = ReverseEscape(max_distance=0.35)
     to_reversing(esc)
-    for _ in range(40):                                           # 40 ticks x 0.025 s = 1.0 s at -0.30 m/s
+    for _ in range(20):                                           # 20 ticks x 0.025 s = 0.5 s at -0.30 m/s
         esc.step(dt=DT, deadman=True, blocked_ahead=True, measured_speed=-0.30, rear_quarter_clear=True, recent_forward_m=1.0)
-    assert esc.remaining == pytest.approx(0.35 - 0.30, abs=1e-9)  # m
+    assert esc.remaining == pytest.approx(0.35 - 0.15, abs=1e-9)  # m
 
 
 def test_rule3_wheels_not_turning_ends_at_max_time_having_moved_zero():
@@ -431,3 +447,26 @@ def test_rule6_the_cooldown_after_the_last_attempt_ends_in_exhausted_not_idle():
         assert esc.attempts == n
         drive(esc, esc.max_time + esc.settle_sec + esc.cooldown_sec + 0.2, blocked_ahead=False, measured_speed=-0.3)
         assert esc.state == ('idle' if n == 1 else 'exhausted'), (n, esc.state)
+
+
+# --- rule 8: leaving gently after a reverse ------------------------------------------------------
+
+def test_rule8_no_ceiling_before_a_reverse():
+    esc = ReverseEscape()
+    assert esc.speed_ceiling() == math.inf
+    drive(esc, 0.3)                                               # waiting
+    assert esc.speed_ceiling() == math.inf
+
+
+def test_rule8_after_a_reverse_the_ceiling_holds_for_a_metre_of_forward_progress():
+    assert (LEAVE_SPEED, LEAVE_DISTANCE) == (0.8, 1.0)            # m/s, m
+    esc = ReverseEscape()
+    to_reversing(esc)
+    drive(esc, 3.0, measured_speed=-0.30, blocked_ahead=False)    # to the end of the reverse and into the cooldown
+    assert esc.state == 'cooldown' and esc.speed_ceiling() == 0.8
+    esc.note_forward(-0.2)                                        # rolling back is not forward progress
+    for _ in range(4):
+        assert esc.speed_ceiling() == 0.8
+        esc.note_forward(0.25)
+    assert esc.speed_ceiling() == math.inf
+    assert esc.attempts == 1                                      # it still counts towards max_attempts

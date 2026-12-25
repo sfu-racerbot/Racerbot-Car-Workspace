@@ -1671,7 +1671,7 @@ When all of these hold, the car is "stuck nose-in":
 - LB is held, the odometry is fresh and the car is stopped (under 0.1 m/s);
 - the drive path ended at zero because the clearance (or forward-reserve creep) ceiling is zero, or because there is no safe gap, or because an emergency stop fired with the closest return ahead of the car. A zero from a TTC stop, a follow cap, a flank creep or a stale sensor does not count.
 
-After `reverse_escape_wait_sec` (1.0 s) of that, **if** the rear quarters read clear **and** the car drove forward at least 0.20 m in the last 3 s, it commands straight (steering 0.0) at `reverse_escape_speed` (0.30 m/s) for at most `min(reverse_escape_max_distance, ground driven)`, 0.35 m at most. The distance is the integral of the measured speed, so a car whose wheels do not turn stops at `reverse_escape_max_time` (1.6 s) having gone nowhere. Then it holds zero for 0.3 s, and the normal controller drives again at once; a new reverse has to wait 4 s. At most 2 reverses in a row: after the second the car stays stopped, as today, until it has made 3 m of forward progress.
+After `reverse_escape_wait_sec` (0.5 s, was 1.0) of that, **if** the rear quarters read clear **and** the car drove forward at least 0.20 m in the last 3 s, it commands straight (steering 0.0) at `reverse_escape_speed` (0.30 m/s) for at most `min(reverse_escape_max_distance, ground driven)`, 0.35 m at most. The distance is the integral of the measured speed. The car keeps rolling for a moment after a zero command, so it stops asking `COAST_SEC` (0.35 s of travel) early. A car whose wheels do not turn stops at `reverse_escape_max_time` (1.6 s) having gone nowhere. Then it holds zero for 0.3 s, and the normal controller drives again at once, at 0.8 m/s at most for the first metre, so it does not run wide into what it was stuck on. A new reverse has to wait 4 s. At most 2 reverses in a row: after the second the car stays stopped, as today, until it has made 3 m of forward progress.
 
 The reverse ends immediately, with a zero command, if:
 
@@ -1679,6 +1679,8 @@ The reverse ends immediately, with a zero command, if:
 - the odometry is stale or not finite (it cannot measure the distance, so it does not move);
 - the scan interval cannot be measured (a zero, repeated or older stamp, or scans more than 0.25 s apart): nothing would be counted, so the distance and time limits could never end the reverse;
 - a rear quarter stops reading clear, or the IMU impact latch trips.
+
+With opponent awareness on it never reverses (`reverse_escape_with_other_cars: false`), because another car could be straight behind, where the LiDAR sees nothing.
 
 It is a drive command like any other: it is published from the one `_publish_drive` every scan tick passes through, after the deadman check at the top of `_scan_step`, and the deadman is also passed to the state machine. `/drive_intent` shows state `reverse_escape` with the distance left.
 
@@ -1694,13 +1696,14 @@ Checked in the source, not changed: `ackermann_mux` forwards a command as it is,
 
 ### Turning it on
 
-Not yet. When a car is cleared for it, set `enable_reverse_escape: true` in that car's tuning file with a `# why:` line. The other `reverse_escape_*` values are in `gap_follow.yaml`. The simulators never command a negative speed, so `gap_mirror` does not model it; the numbers in this document do not include it.
+Not yet. When a car is cleared for it, set `enable_reverse_escape: true` in that car's tuning file with a `# why:` line. The other `reverse_escape_*` values are in `gap_follow.yaml`. It then works in a time trial or with `opponent_awareness:=false`, not in a race. `gap_mirror` models it, so the simulators can run it: `--set enable_reverse_escape=true`.
 
 ### The floor-test order
 
 1. Wheels off the ground, full stack up, LB held, something held 0.2 m in front of the LiDAR bumper: the wheels should turn backwards slowly for about 1 s of travel, then stop. Release LB mid-reverse: the wheels stop at once.
-2. On the floor, in open space, against a cardboard box: drive at the box at low speed (`max_speed:=1.0`), let it stop. Expect 1 s of nothing, then it backs about 0.3 m and tries again. Keep a hand on LB.
+2. On the floor, in open space, against a cardboard box: drive at the box at low speed (`max_speed:=1.0`), let it stop. Expect half a second of nothing, then it backs about 0.35 m and tries again. Keep a hand on LB.
 3. Put a second box behind the car's rear quarter at about 0.3 m: it must not reverse.
+4. Turn opponent awareness on and repeat step 2: it must stay stopped.
 
 ## Static confirmation
 

@@ -25,7 +25,8 @@ PACKAGED_CONFIG = os.path.join(os.path.dirname(__file__), '..', 'config', 'gap_f
 DEADMAN_BUTTON = 4
 DT = 0.025
 WALL = 0.43      # m, LiDAR to the wall ahead (0.22 m from the bumper)
-ON = ['-p', 'enable_reverse_escape:=true']
+RACING = ['-p', 'enable_reverse_escape:=true']                                    # opponent awareness on, as shipped
+ON = [*RACING, '-p', 'enable_opponent_awareness:=false']                          # one car alone
 
 
 def boundary(deg):
@@ -129,14 +130,14 @@ def rig():
         r.close()
 
 
-def test_blocked_ahead_waits_one_second_then_backs_straight_at_most_030(rig):
+def test_blocked_ahead_waits_half_a_second_then_backs_straight_at_most_030(rig):
     r = rig(ON)
     r.drive_up()
     first = r.wait_for_reverse()
     assert first is not None
     before = [s for _, s in r.sent[-first - 1:-1]]
     assert min(before) >= 0.0 and all(s == 0.0 for s in before[5:])       # the normal controller's stop, never negative
-    assert 1.0 <= first * DT <= 1.15, first                                 # s, wait_sec 1.0 after the first blocked tick
+    assert 0.5 <= first * DT <= 0.65, first                                 # s, wait_sec 0.5 after the first blocked tick
     steering, speed = r.sent[-1]
     assert steering == 0.0 and -0.30 - 1e-12 <= speed < 0.0
 
@@ -153,12 +154,26 @@ def test_the_reverse_ends_after_the_target_distance_then_settles_at_zero(rig):
         assert steering == 0.0 and speed >= -0.30 - 1e-12
         reversing += 1
         assert reversing < 100
-    # closed form: min(0.35 m, 1.0 m driven) at 0.30 m/s = 1.167 s = 46.7 ticks; the machine ends on the 47th
-    assert 46 <= reversing <= 48, reversing
+    # closed form: min(0.35 m, 1.0 m driven) less the 0.105 m it rolls on = 0.245 m at 0.30 m/s = 32.7 ticks
+    assert 32 <= reversing <= 34, reversing
     assert speed == 0.0
     settle = [r.tick(speed=0.0)[1] for _ in range(10)]
     assert all(s == 0.0 for s in settle)
     assert any(i['state'] == 'reverse_escape' for i in r.intents)
+
+
+def test_after_the_reverse_it_drives_off_gently_for_a_metre(rig):
+    r = rig(ON)
+    r.drive_up()
+    r.wait_for_reverse()
+    while r.tick(speed=-0.30)[1] < 0.0:
+        pass
+    # The way ahead is now open (rule 8): 1.0 m at 0.8 m/s is 50 ticks, then the normal speeds again.
+    speeds = [r.tick(speed=0.0, wall=None)[1] for _ in range(15)]           # settling, then standing still
+    speeds += [r.tick(speed=0.8, wall=None)[1] for _ in range(49)]
+    assert max(speeds) == pytest.approx(0.8, abs=1e-9)
+    later = [r.tick(speed=0.8, wall=None)[1] for _ in range(20)]
+    assert min(later) > 0.8                                                 # ramping up (by the wall clock) again
 
 
 def test_the_intent_names_the_reverse_and_its_remaining_distance(rig):
@@ -214,6 +229,21 @@ def test_a_blocked_rear_quarter_never_reverses(rig, deg):
     r.drive_up()
     assert r.wait_for_reverse(limit=160, rear_block=(deg, boundary(deg) + 0.05)) is None
     assert r.node.reverse.state == 'waiting'                                # it is held, not idle
+
+
+def test_with_other_cars_on_the_track_it_never_reverses(rig):
+    # straight behind is unseen: another car could be there (docs/gap-follow.md#reverse-escape)
+    r = rig(RACING)
+    assert r.node.opponents is not None
+    r.drive_up()
+    assert r.wait_for_reverse(limit=160) is None
+    assert r.node.reverse.state == 'waiting'
+
+
+def test_reversing_with_other_cars_takes_its_own_switch(rig):
+    r = rig([*RACING, '-p', 'reverse_escape_with_other_cars:=true'])
+    r.drive_up()
+    assert r.wait_for_reverse() is not None
 
 
 def test_a_rear_quarter_that_closes_mid_reverse_stops_it(rig):
