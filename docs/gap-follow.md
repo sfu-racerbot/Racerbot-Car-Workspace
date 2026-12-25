@@ -1700,10 +1700,13 @@ Not yet. When a car is cleared for it, set `enable_reverse_escape: true` in that
 
 ### The floor-test order
 
-1. Wheels off the ground, full stack up, LB held, something held 0.2 m in front of the LiDAR bumper: the wheels should turn backwards slowly for about 1 s of travel, then stop. Release LB mid-reverse: the wheels stop at once.
-2. On the floor, in open space, against a cardboard box: drive at the box at low speed (`max_speed:=1.0`), let it stop. Expect half a second of nothing, then it backs about 0.35 m and tries again. Keep a hand on LB.
-3. Put a second box behind the car's rear quarter at about 0.3 m: it must not reverse.
-4. Turn opponent awareness on and repeat step 2: it must stay stopped.
+Start every step in a time trial (`time_trial:=true`) with `enable_reverse_escape: true` in that car's tuning file, except step 5. Nobody stands behind the car.
+
+1. **Wheels off the ground, LB held.** Let the wheels run forward for a second, then hold a box 0.2 m in front of the bumper. Working when the wheels stop, turn slowly backwards for about 1 s, then stop.
+2. **The same again, and let go of LB while the wheels turn backwards.** Working when they stop at once.
+3. **Step 1 again, with a second box held about 0.05 m from the side of the car near its back wheels.** Working when the wheels stop and never turn backwards. The room it needs there is 0.10 m.
+4. **On the floor, in open space:** drive at a cardboard box at low speed (`max_speed:=1.0`) and let the car stop. Working when it waits half a second, backs up about 0.35 m, and drives round the box or tries again.
+5. **Leave out `time_trial:=true`, so opponent awareness is on, and repeat step 4.** Working when it stays stopped.
 
 ## Static confirmation
 

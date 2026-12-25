@@ -39,7 +39,7 @@ Random starts on three courses, two seed sets, nose turned 30-80° toward a wall
 
 **Full laps** (34 time trial runs a car, 17 tracks, both directions): the same with and without it. Contacts 19 and 19 for car 1, 1 and 1 for car 2, with the same median times.
 
-**Two cars:** still to be finished. Car 2's 24 ordinary races gave the same result with and without it.
+**Two cars:** 36 races a car, with reversing near other cars allowed just for this check. Contacts, finishers and finish times were the same with and without it, so it most likely never had to back up.
 
 ## What it cannot see
 
