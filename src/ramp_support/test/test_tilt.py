@@ -91,6 +91,7 @@ def test_a_gyro_that_drifts_stays_bounded():
     est, t = standing()
     ride(est, 60.0, speed=1.0, bias=(0.005, 0.005, 0.0), t0=t)
     assert abs(est.nose_up) < math.radians(1.6) and abs(est.left_up) < math.radians(1.6)
+    assert max(abs(v) for v in est.raw) < math.radians(3.0)          # the accelerometer holds it to bias x 8 s
 
 
 def test_a_mount_that_is_not_level_is_zeroed_standing():

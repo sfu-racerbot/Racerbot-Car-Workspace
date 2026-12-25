@@ -168,13 +168,12 @@ class RampAwareness:
             seen[:] = False           # a beam or two at a wall's edge, not ground across the car's path
         kind[seen] = CAMERA
         out[seen] = stands[seen]            # inf where nothing stands beyond
-        blocked = usable & np.isfinite(stands) & (stands <= raw + 0.5 * c.depth_past + 0.15)
 
         # 2. The map, then the tilt, for what is left.
         tilted = nose is not None and abs(nose) >= c.tilt_min
         on_marked = map_slope is not None and self.zones.near(*here[1:])
         may_clear = c.unconfirmed_speed > 0.0 and not c.has_depth_camera
-        left = usable & (kind == KEPT) & ~blocked
+        left = usable & (kind == KEPT)
         if may_clear and map_slope is not None and left.any():
             floor, _ = self._expected(here, angles)
             floor = np.where(np.isfinite(floor), floor, 1e6)
@@ -182,14 +181,13 @@ class RampAwareness:
             if self._is_line(raw, angles, near):
                 kind[near] = MAP
         if may_clear and tilted and nose < 0.0 and (kind == KEPT).any():
-            near = usable & (kind == KEPT) & ~blocked & self._level_floor(raw, angles, nose)
+            near = usable & (kind == KEPT) & self._level_floor(raw, angles, nose)
             near = self._on_line(raw, angles, near)
             if near is not None:
                 kind[near] = TILT
         guessed = (kind == MAP) | (kind == TILT)
         if guessed.any():
-            out[guessed] = math.inf
-            limit = min(limit, c.unconfirmed_speed)
+            out[guessed] = math.inf             # and the speed is held below: this is a ramp
 
         # 3. Near a ramp the LiDAR can look over a car: what the camera sees standing goes into the scan, and the speed fits
         # what it has seen of the ground ahead. Without a fresh picture a car that has a camera stops on the slope, and one that

@@ -209,9 +209,9 @@ def test_an_unmarked_crest_is_taken_slowly():
 
 # --- cars without a camera ---------------------------------------------------------------------------------------------
 
-def down_the_ramp(thing=None):
+def down_the_ramp(thing=None, cfg=CAR1):
     """0.5 m up the slope, nose down 8.5 degrees: the level floor crosses the beams (0.14 + height) / sin(8.5) ahead."""
-    aware = RampAwareness(CAR1)
+    aware = RampAwareness(cfg)
     for k in range(20):                          # climbed 0.12 m at 1 m/s, so it knows how high it is
         aware.process(k * 0.05, corridor(), ANGLES, 1.0, tilt=(k * 0.05, math.asin(0.12)))
     floor = (0.14 + 0.075) / math.sin(TILT_85)
@@ -223,6 +223,14 @@ def test_the_tilt_clears_the_level_floor_and_holds_the_speed():
     assert floor < 2.0
     assert out.kind[AHEAD] == TILT and out.ranges[AHEAD] == math.inf
     assert out.speed_limit == 1.0
+
+
+@pytest.mark.parametrize('cfg', [AwarenessConfig(lidar_height=0.14, unconfirmed_speed=1.0),
+                                 AwarenessConfig(lidar_height=0.14, has_depth_camera=False)])
+def test_a_car_with_a_camera_waits_for_it_and_a_car_without_one_is_not_asked_to_guess(cfg):
+    out, floor = down_the_ramp(cfg=cfg)
+    assert out.ranges[AHEAD] == pytest.approx(floor) and np.all(out.kind == KEPT)
+    assert out.speed_limit == (0.0 if cfg.has_depth_camera else math.inf)
 
 
 def test_a_box_before_the_floor_line_stays():
