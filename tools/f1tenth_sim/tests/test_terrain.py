@@ -316,7 +316,7 @@ def test_the_body_leans_out_of_a_corner_and_takes_the_lidar_with_it(plant):
         assert 1.2 < side * cornering < 5.0
         assert math.degrees(car.lean) == pytest.approx(cornering, rel=0.15)
         assert car.left_up == 0.0                       # the ground is level: gravity does not pull it sideways
-    p, _ = turn(1, 1.5, lean=math.radians(10))
+    p, _ = turn(1, 1.5, lean=math.radians(10), lean_s=0.005)
     assert math.degrees(p.terrain_cars[0].lean) == pytest.approx(5.5, abs=0.01)
     p, _ = turn(1, 1.5, wall_height=0.20)
     car = p.terrain_cars[0]
