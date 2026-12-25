@@ -243,9 +243,17 @@ ros2 launch gap_follow gap_follow_launch.py time_trial:=true                    
 | `gap_follow` | The whole opponent layer: tracking, following, the hold behind a stopped car and passing. The launch also sets its [faster aim](gap-follow.md#speed-on-the-real-course-2026-10-30). |
 | `pure_pursuit` (map racer) | Following, overtaking and the local passing planner. Nothing is tracked, so nothing can slow the car as a "car ahead". |
 
-**It holds in three places.** The launch files set the switches last, after both cars' tuning files. Each node then forces them off again itself from its `time_trial` parameter. And the map racer refuses a live tune that would turn overtaking back on. `opponent_awareness:=true` on the same command loses. `test_time_trial_no_other_cars.py` checks each launch file on each car, and fails if a new launch file offers `time_trial` without being added to it.
+**It holds in three places:**
 
-**What stays on:** the [LB deadman](glossary.md#deadman), the body-contact stop, the emergency and time-to-collision stops, the arc braking cap, and the map racer's steering around an object that is really in its path. None of these asks whether the object is a car. The last one waits while the car is following, so in a time trial it can act where race mode would have followed: it steers round at up to `avoidance_speed` (1.0 m/s).
+- The launch files set the switches last, after both cars' tuning files. `opponent_awareness:=true` on the same command loses.
+- Each node forces them off again itself, from its `time_trial` parameter.
+- The map racer refuses a live tune that would turn overtaking back on.
+
+`test_time_trial_no_other_cars.py` checks each launch file on each car. It fails if a new launch file offers `time_trial` without being added to it.
+
+**What stays on:** the [LB deadman](glossary.md#deadman), the body-contact stop, the emergency and time-to-collision stops, the arc braking cap, and the map racer's steering around an object that is really in its path. None of these asks whether the object is a car.
+
+The last one waits while the car is following, so in a time trial it can act where race mode would have followed: it steers round at up to `avoidance_speed` (1.0 m/s).
 
 **Never use it with another car on the track.** The car would still brake for one straight ahead, but it would not keep a gap to it or expect it to move.
 
