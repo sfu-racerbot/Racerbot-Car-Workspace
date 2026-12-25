@@ -160,7 +160,7 @@ sudo src/racerbot_launch/systemd/install.sh racerbotcar-2 /home/racerbotcar-2/ra
 
 ## The Lichtblick bridge's boot service
 
-`foxglove-bridge.service` starts foxglove_bridge at boot. Its unit and wrapper now live in the submodule (`src/web_dashboards/car/systemd/`), and the bridge's launch file in `web_dashboard`. **Browsers can publish to no topic through it** — see [foxglove-bridge.md](foxglove-bridge.md).
+`foxglove-bridge.service` starts foxglove_bridge at boot. Its unit and wrapper now live in the submodule (`src/web_dashboards/car/systemd/`), and the bridge's launch file in `web_dashboard`. **It is view only**: browsers can publish to no topic, change no setting and call no service through it — see [foxglove-bridge.md](foxglove-bridge.md).
 
 It was reinstalled on car 2 from the submodule on 2026-09-27. To reinstall it again, use Terminal 1 on car 2 (needs sudo):
 
@@ -179,6 +179,19 @@ sudo ~/racerbot-ws/src/web_dashboards/car/systemd/install.sh racerbotcar-1 /home
 **Working when:** it prints `active (running)` and `systemctl cat foxglove-bridge` names `/home/racerbotcar-1/racerbot-ws/src/web_dashboards/car/systemd/foxglove-bridge.sh`. The journal shows `Server listening on port 8765`.
 
 (Before the move the unit ran `tools/systemd/foxglove-bridge.sh` → `ros2 launch racerbot_launch foxglove_bridge_launch.py`. Both were removed once the unit was reinstalled; if `systemctl cat foxglove-bridge` still names `tools/systemd/foxglove-bridge.sh`, run the command above. Today's `tools/systemd/` holds car 1's other services, next section.)
+
+### Making a car view only
+
+Until 2026-12-25, Lichtblick could change any setting on a running car and call any service. A car keeps allowing that until you do this **on that car**, from `~/racerbot-ws` on the `main` branch, with nothing driving. On another branch, merge `main` into it first:
+
+```bash
+git pull && git submodule update --init src/web_dashboards
+colcon build --symlink-install --packages-select web_dashboard
+sudo systemctl restart foxglove-bridge
+ros2 param get /foxglove_bridge capabilities
+```
+
+**Working when:** the last line prints only `connectionGraph` and `assets`. **If it still lists `parameters` or `services`**, the bridge is running the old settings: check that `git submodule status src/web_dashboards` shows no `+` in front, then build and restart again.
 
 ## Car 1's boot services
 

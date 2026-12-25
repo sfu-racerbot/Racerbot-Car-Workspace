@@ -4,9 +4,13 @@
 > **Read first:** nothing.
 > **You'll be able to:** find the bridge's real doc, and the car-2 steps that are left here.
 
-The bridge's config, launch file, safety test and boot service moved to **[sfu-racerbot/web-dashboards](https://github.com/sfu-racerbot/web-dashboards)** on 2026-09-27, included here as the `src/web_dashboards` submodule. The full doc — what a Lichtblick user can and cannot do, and why nothing can be published — is **[web-dashboards/car/docs/foxglove-bridge.md](../src/web_dashboards/car/docs/foxglove-bridge.md)**.
+The bridge's config, launch file, safety test and boot service moved to **[sfu-racerbot/web-dashboards](https://github.com/sfu-racerbot/web-dashboards)** on 2026-09-27, included here as the `src/web_dashboards` submodule. The full doc — what a Lichtblick user can see, why it is view only, and how to check a car — is **[web-dashboards/car/docs/foxglove-bridge.md](../src/web_dashboards/car/docs/foxglove-bridge.md)**.
 
-**Safety, unchanged: browsers can publish to no topic through the bridge.**
+**Lichtblick is view only.** Browsers can publish to no topic, change no setting and call no service through the bridge. Tune from the [web dashboard](web-dashboard.md) instead.
+
+Settings and services were switched off on 2026-12-25. A car still allows both until it is updated: see [Making a car view only](web-dashboard.md#making-a-car-view-only).
+
+Publishing has been off since September, and matters most.
 
 Measured 2026-09-27 on foxglove_bridge 3.5.0: with `clientPublish` on, `client_topic_whitelist` is **not enforced**, and a client's `/drive` reached `ackermann_mux`, skipping every driving node's LB deadman.
 
