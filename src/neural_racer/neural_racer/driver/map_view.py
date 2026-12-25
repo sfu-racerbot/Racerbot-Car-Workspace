@@ -1,14 +1,16 @@
 """The map racer's own map and racing line, turned into the network's inputs. No ROS.
 
 What the map gives: the scan the LiDAR should read from where the car thinks it is. A wall reads as expected; a car,
-a box or a person reads nearer. So the network is told directly what is not part of the course.
+a box or a person reads nearer. So the network is told directly what is not part of the course. Ramps come from the
+map's own ramp file, and change what the LiDAR should read (ramps.py).
 """
 import math
+from pathlib import Path
 
 import numpy as np
 from scipy import ndimage
 
-from neural_racer.driver import inputs
+from neural_racer.driver import inputs, ramps as slopes
 from neural_racer.preview import free_widths, GridMap
 
 CAST_STEPS = 24
@@ -17,10 +19,19 @@ BIN = inputs.FOV / inputs.N_BINS
 HIT = 0.03                                      # m from a wall that counts as reaching it
 
 
+def load_ramps(map_yaml):
+    """The course's ramps as ramp_support rows, or None for a flat one. A ramp file that cannot be read raises."""
+    path = Path(map_yaml).with_name(f'{Path(map_yaml).stem.removesuffix("_map")}_ramps.yaml')
+    if not path.exists():
+        return None
+    from ramp_support import geometry
+    return geometry.as_array(geometry.load_ramps(path))
+
+
 class MapView:
     """A frozen map: where the walls are, and what the LiDAR would read. Unknown cells are walls."""
 
-    def __init__(self, blocked, resolution: float, origin_x: float, origin_y: float):
+    def __init__(self, blocked, resolution: float, origin_x: float, origin_y: float, ramps=None):
         self.grid = GridMap(blocked, resolution, origin_x, origin_y)
         b = self.grid.blocked
         self.h, self.w = b.shape
@@ -31,13 +42,14 @@ class MapView:
         self.res, self.ox, self.oy = float(resolution), float(origin_x), float(origin_y)
         self.angles = inputs.bin_angles()
         self.table = self.row_of = None
+        self.ramps = None if ramps is None or len(ramps) == 0 else np.asarray(ramps, dtype=np.float64)
 
     @classmethod
     def from_yaml(cls, path) -> 'MapView':
-        """The map_server yaml and image that the map racer loads."""
+        """The map_server yaml and image that the map racer loads, and its ramp file when it has one."""
         from pure_pursuit.occupancy_map import FREE, OccupancyMap
         m = OccupancyMap.from_yaml(str(path), inflate_cells=0)
-        return cls(m.grid != FREE, m.resolution, m.origin_x, m.origin_y)
+        return cls(m.grid != FREE, m.resolution, m.origin_x, m.origin_y, load_ramps(path))
 
     def _at(self, x, y):
         col = np.clip(((x - self.ox) / self.res + 1.0).astype(np.int64), 0, self.w + 1)
@@ -54,6 +66,14 @@ class MapView:
                 return self.table[self.row_of[row, col], (first + np.arange(inputs.N_BINS)) % TURN] * 0.001
         a = yaw + self.angles
         return self._cast(x0, y0, np.cos(a), np.sin(a))
+
+    def expected(self, x: float, y: float, yaw: float, cfg):
+        """(expected_scan with the ramps in it, distance to the ground for each bin, nose up). The last two None when flat."""
+        walls = self.expected_scan(x, y, yaw, cfg.laser_x)
+        if self.ramps is None:
+            return walls, None, 0.0
+        seen, ground = slopes.look(self.ramps, walls, x, y, yaw, self.angles, cfg.laser_x, cfg.laser_z, cfg.wheelbase, inputs.R_MAX)
+        return seen, ground, slopes.attitude(self.ramps, x, y, yaw, cfg.wheelbase)[1]
 
     def prepare(self, xy, reach: float = 1.5, most: int = 60000) -> int:
         """Work out every scan near the racing line once, at launch, so that a tick only looks one up (2% of the time a
@@ -90,14 +110,13 @@ class MapView:
 class Line:
     """The race line file, sampled by distance along the lap. Closed."""
 
-    def __init__(self, xy, speed, left, right, slope=None, bank=None):
+    def __init__(self, xy, speed, left, right, ramps=None, brake: float = 3.0):
         xy = np.asarray(xy, dtype=np.float64)
         n = len(xy)
-        zero = np.zeros(n)
         cols = [np.asarray(c, dtype=np.float64) for c in
-                (speed, left, right, zero if slope is None else slope, zero if bank is None else bank)]
+                (speed, left, right)]
         if xy.ndim != 2 or xy.shape[1] != 2 or n < 8 or any(c.shape != (n,) for c in cols):
-            raise ValueError('a racing line needs at least 8 points, and one speed, width and slope for each')
+            raise ValueError('a racing line needs at least 8 points, and one speed and width for each')
         if not (np.isfinite(xy).all() and all(np.isfinite(c).all() for c in cols)):
             raise ValueError('the racing line is not finite')
         if np.hypot(*(xy[-1] - xy[0])) < 1e-6:                       # drop a repeated first point
@@ -110,7 +129,10 @@ class Line:
         turn = heading[0] + 2 * math.pi * round((math.atan2(*t[0][::-1]) + self._winding(t) - heading[0]) / (2 * math.pi))
         curvature = np.gradient(np.concatenate([heading, [turn]]))[:-1] / np.maximum(seg, 1e-6)
         self.xy = xy
-        self.table = np.column_stack([xy, cols[0], curvature, cols[1], cols[2], cols[3], cols[4]])   # the order of LINE
+        slope, bank, most = slopes.along_line([] if ramps is None else ramps, xy, np.arctan2(t[:, 1], t[:, 0]))
+        speed = slopes.plan_speed(cols[0], slope, most, seg, brake)
+        self.table = np.column_stack([xy, speed, curvature, cols[1], cols[2], slope, bank])                  # the order of LINE
+        self.most = np.append(most, most[0])                         # m/s: faster than this, a crest throws the car
         self.table = np.vstack([self.table, self.table[:1]])
         self.hint = None
 
@@ -120,11 +142,11 @@ class Line:
         return float(np.sum((np.diff(np.append(a, a[0])) + math.pi) % (2 * math.pi) - math.pi))
 
     @classmethod
-    def load(cls, csv_path, view: MapView, slope=None):
+    def load(cls, csv_path, view: MapView, brake: float = 3.0):
         """raceline_profiled.csv (x, y, speed), with the room to each wall measured on the map."""
         rows = np.loadtxt(csv_path, delimiter=',', skiprows=1, ndmin=2)
         left, right = free_widths(rows[:, :2], view.grid)
-        return cls(rows[:, :2], rows[:, 2], left, right, slope)
+        return cls(rows[:, :2], rows[:, 2], left, right, view.ramps, brake)
 
     def locate(self, x: float, y: float) -> float:
         """Distance along the lap of the closest point, m, looking near the last one first."""
@@ -152,8 +174,11 @@ class Line:
         return out, s0
 
     def near(self, x: float, y: float, yaw: float, s0: float, length: float = 10.0, spacing: float = 0.2) -> np.ndarray:
-        """(N, 3): x, y in the car's frame and curvature, evenly spaced from the closest point `s0` on. For the guard."""
+        """(N, 5): x, y in the car's frame, curvature, slope and the fastest speed for a crest, evenly spaced from the
+        closest point `s0` on. For the guard."""
         s = (s0 + np.arange(0.0, length + 1e-9, spacing)) % self.length
-        px, py, v = (np.interp(s, self.s, self.table[:, k]) for k in (0, 1, 3))
+        px, py, v, slope = (np.interp(s, self.s, self.table[:, k]) for k in (0, 1, 3, 6))
+        k = np.searchsorted(self.s, s, side='right') - 1
+        most = np.minimum(self.most[k], self.most[np.minimum(k + 1, len(self.most) - 1)])
         c, sn = math.cos(yaw), math.sin(yaw)
-        return np.column_stack([c * (px - x) + sn * (py - y), -sn * (px - x) + c * (py - y), v])
+        return np.column_stack([c * (px - x) + sn * (py - y), -sn * (px - x) + c * (py - y), v, slope, most])

@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from neural_racer.driver import guard, inputs
+from neural_racer.driver import guard, inputs, ramps
 from neural_racer.driver.network import Network
 from neural_racer.driver.others import Finder
 
@@ -87,13 +87,18 @@ class Driver:
                       cars_possible=0.0 if self.cfg.time_trial else 1.0)
         signals = inputs.Signals(binned, seen, values, floor=floor, cars=None if self.cfg.time_trial else cars, depth=depth,
                                  colour=colour)
-        near = s0 = None
+        near = s0 = floor_beams = None
         if pose is not None and self.view is not None and all(math.isfinite(v) for v in pose):
-            expected = self.view.expected_scan(*pose, g.laser_x)
-            if self._map_agrees(expected, binned, seen):
+            expected, ground, nose = self.view.expected(*pose, g)
+            if self._map_agrees(expected, binned, seen, abs(nose) > 0.02):
                 signals.map_ranges = expected
+                clear = seen
+                if ground is not None:
+                    on_floor = ramps.is_floor(binned, seen, ground)
+                    signals.floor, clear = on_floor.astype(np.float32), seen * ~on_floor
+                    floor_beams = ground
                 if self.finder is not None and cars is None:
-                    signals.cars = self.finder.look(self.clock, pose, binned, seen, expected, g.laser_x)
+                    signals.cars = self.finder.look(self.clock, pose, binned, clear, expected, g.laser_x)
                 if self.line is not None:
                     signals.line, s0 = self.line.ahead(*pose)
                     near = self.line.near(*pose, s0, g.look)
@@ -113,8 +118,11 @@ class Driver:
         raw = np.asarray(ranges, dtype=np.float64)
         with np.errstate(invalid='ignore'):
             good = np.isfinite(raw) & (raw > self.cfg.range_min) & (raw < self.cfg.range_max)
-        v = guard.check(g, out.steering, out.speed, self.prev[0], speed, np.where(good, raw, np.inf), good,
-                        np.asarray(angles, dtype=np.float64), dt, near, self.prev[1])
+        raw, at = np.where(good, raw, np.inf), np.asarray(angles, dtype=np.float64)
+        if floor_beams is not None:
+            k = np.clip((at + inputs.FOV / 2) / inputs.FOV * inputs.N_BINS, 0, inputs.N_BINS - 1).astype(int)
+            floor_beams = ramps.is_floor(raw, good, floor_beams[k])
+        v = guard.check(g, out.steering, out.speed, self.prev[0], speed, raw, good, at, dt, near, self.prev[1], floor_beams)
         if v.stop:
             return self._stop(v.stop)
         self.prev = (v.steering, v.speed)
@@ -122,10 +130,13 @@ class Driver:
         return Decision(v.steering, v.speed, None, v.held_by, missing, signals.map_ranges is not None,
                         (out.steering, out.speed), s0)
 
-    def _map_agrees(self, expected, binned, seen) -> bool:
+    def _map_agrees(self, expected, binned, seen, tilted: bool = False) -> bool:
         """Whether the LiDAR fits the map from here. A beam that reads nearer may be a car or a person, and says nothing in
         a race; one that reads through a mapped wall can only mean a wrong place or a changed track. In a time trial
-        nothing else should be on the course, so nearer beams count as well, at half the weight."""
+        nothing else should be on the course, so nearer beams count as well, at half the weight. On a ramp a small error in
+        the tilt sends beams over the walls or under them, so the last answer stands there."""
+        if tilted:
+            return self.bad_map < MAP_TICKS
         use = (seen > 0) & (expected < inputs.R_MAX - 1.0)
         if use.sum() < inputs.N_BINS // 4:
             wrong = 0.0

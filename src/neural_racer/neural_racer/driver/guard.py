@@ -13,7 +13,7 @@ longer stop for what the LiDAR sees on every path it could still take. What it d
     4. cap the speed for the bend it is steering, at the grip measured for this floor
 """
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -30,6 +30,7 @@ class GuardConfig:
     side_margin: float = 0.03                   # m each side of the body
     car_length: float = 0.58
     laser_x: float = 0.26
+    laser_z: float = 0.11                       # m above the floor
     reserve: float = 0.10                       # m still free after stopping
     brake: float = 3.0                          # m/s^2, never above what this floor was measured to give
     brake_delay: float = 0.25                   # s
@@ -68,7 +69,7 @@ class Verdict:
 def line_speed(cfg: GuardConfig, line, measured_speed, ranges, valid, angles, braking: bool = False) -> tuple[float, float]:
     """(fastest speed at which the racing line is still open to the car, m of it that is clear); (0, 0) when it is not.
 
-    line: (N, 3) x, y (car's frame) and curvature, evenly spaced, the first point the closest one to the car.
+    line: Line.near's rows: x, y (car's frame), curvature, slope, crest speed; the first point the closest one to the car.
     braking: the last command was already well under the measured speed, so the brakes have been told and need no delay.
     """
     line = np.asarray(line, dtype=np.float64)
@@ -90,22 +91,31 @@ def line_speed(cfg: GuardConfig, line, measured_speed, ranges, valid, angles, br
     free = s[-1] if len(hit) == 0 else s[max(hit[0] - 1, 0)]
     late = 0.0 if braking else measured_speed * cfg.brake_delay
     # Every corner on the line must still be makeable: its own limit on this floor, plus what braking until there takes off.
-    corners = np.sqrt(cfg.max_lateral_accel / np.maximum(np.abs(line[:, 2]), 1e-3)
+    limit = np.minimum(cfg.max_lateral_accel / np.maximum(np.abs(line[:, 2]), 1e-3), line[:, 4] ** 2)
+    corners = np.sqrt(limit
                       + 2.0 * cfg.brake * np.maximum(s - late, 0.0)).min()
     if len(hit) == 0:                                                    # beyond the end of the line: must be able to stop
         return float(min(corners, math.sqrt(2.0 * cfg.brake * free))), float(free)
     return float(min(corners, gap_logic.braking_speed_limit(free, cfg.reserve, cfg.brake, cfg.max_speed, cfg.brake_delay))), float(free)
 
 
-def check(cfg: GuardConfig, steering, speed, prev_steering, measured_speed, ranges, valid, angles, dt, line=None, prev_speed=math.inf) -> Verdict:
+def check(cfg: GuardConfig, steering, speed, prev_steering, measured_speed, ranges, valid, angles, dt, line=None,
+          prev_speed=math.inf, floor=None) -> Verdict:
     """`ranges` in metres with `valid` flags, at `angles` from straight ahead (every beam, not the network's bins).
 
     line: the racing line as line_speed takes it, only while localization is trusted; None without a map.
+    floor: beams that read the ground of a mapped ramp, and so are nothing to stop for.
     """
     if valid.mean() < 1.0 - cfg.max_invalid:
         return Verdict(0.0, 0.0, 'too many LiDAR beams missing')
     if not all(math.isfinite(v) for v in (steering, speed, prev_steering, measured_speed, dt)) or dt < 0.0:
         return Verdict(0.0, 0.0, 'the network or the clock gave a broken number')
+    if floor is not None:
+        ranges, valid = np.where(floor, cfg.look + 1.0, ranges), valid | floor
+    if line is not None:                                                 # downhill, gravity takes its part of the brakes
+        need = measured_speed * cfg.brake_delay + measured_speed ** 2 / cfg.brake + 1.0
+        down = min(float(line[:max(int(need / 0.2), 1), 3].min()), 0.0)
+        cfg = replace(cfg, brake=max(cfg.brake + 9.81 * down, 0.5)) if down < 0.0 else cfg
     asked = min(max(steering, -cfg.steer_limit), cfg.steer_limit)
     step = cfg.steer_rate * min(dt, 0.1)
     steer = min(max(asked, prev_steering - step), prev_steering + step)
