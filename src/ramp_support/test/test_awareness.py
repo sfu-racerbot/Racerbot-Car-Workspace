@@ -299,3 +299,38 @@ def test_a_scan_and_angles_that_do_not_match_are_refused():
 def test_a_top_speed_holds_a_car_with_a_camera_on_the_flat_too(camera, limit):
     aware = seeing(view(), AwarenessConfig(has_depth_camera=camera, top_speed=3.0))
     assert aware.process(0.0, corridor(), ANGLES, 2.0, tilt=(0.0, 0.0)).speed_limit == limit
+
+
+@pytest.fixture
+def filmed(monkeypatch):
+    """A car standing on the slope, shown one ready-made view per picture."""
+    import ramp_support.awareness as module
+    monkeypatch.setattr(module, 'ground_view', lambda picture, x, c: picture)
+    aware = RampAwareness(CAR2)
+
+    def show(t, speed=0.0, **what):
+        aware.on_depth(view(stamp=t, **what))
+        return aware.process(t, corridor(), ANGLES, speed, tilt=(t, TILT_85)).speed_limit
+    return show
+
+
+def test_a_car_close_ahead_that_the_camera_loses_is_still_there_for_two_seconds(filmed):
+    blocked = dict(blocked=[(0, 0.45)])
+    assert filmed(0.0, **blocked) == 0.0
+    assert filmed(1.0) == 0.0
+    assert filmed(1.9) == 0.0
+    assert filmed(2.1) > 1.0
+    assert filmed(2.2, **blocked) == 0.0 and filmed(4.1) == 0.0       # seen again: two more seconds
+
+
+@pytest.mark.parametrize('where', [(0, 0.75), (24, 0.45)])
+def test_something_further_off_or_beside_the_path_is_not_held(filmed, where):
+    filmed(0.0, blocked=[where])
+    assert filmed(0.1) > 1.0
+
+
+def test_backing_away_lets_go_of_it(filmed):
+    filmed(0.0, blocked=[(0, 0.45)])
+    for k in range(1, 6):
+        limit = filmed(0.1 * k, speed=-0.5)
+    assert limit > 1.0                                                # 0.25 m further back it is 0.70 m away

@@ -13,7 +13,8 @@ decides, beam by beam:
 The rules, in order:
 
 1. Nothing is ground unless one of those says so. No camera, no map, no tilt: the scan passes through unchanged.
-2. The camera's "something stands there" beats everything. A stopped car on a ramp stays in the scan.
+2. The camera's "something stands there" beats everything. A stopped car on a ramp stays in the scan, and close ahead it is
+   believed for two seconds after the camera last saw it.
 3. On a car with a depth camera, only the camera clears ground. If its picture is old or unsure, the return stays an
    obstacle and the driver brakes as it always did. The brake wins.
 4. A car without one leaves the scan alone unless ``unconfirmed_speed`` is set: then the map and the tilt clear ground and
@@ -54,6 +55,8 @@ class AwarenessConfig:
     stop_reserve: float = 0.40        # m from the LiDAR left when stopped: the bumper and some room
     stop_decel: float = 3.0           # m/s^2, measured braking (pure_pursuit's following_brake)
     stop_delay: float = 0.30          # s from seeing to braking
+    stood_near: float = 0.60          # m: something seen this close ahead is still there until it has been gone from the
+    stood_s: float = 2.0              # pictures for this long. Past a crest the camera sees only its roof, which looks like ground
     near_ramp: float = 3.0            # m driven since the last sign of a slope that still count as near one
     bend: float = 0.04                # m the camera must see the ground bend, in two pictures, to call it a ramp
     min_range: float = 0.35           # m: a return nearer than this is always an obstacle
@@ -90,6 +93,7 @@ class RampAwareness:
         self.cfg, self.zones = config, zones
         self._view: GroundView | None = None
         self._bends = False
+        self._stood = None            # (stamp, metres to it now) of the last thing seen standing close ahead
         self._view_travel = 0.0
         self._view_turn = 0.0
         self._height = 0.0            # m climbed since the car was last level, from tilt and wheels
@@ -106,6 +110,9 @@ class RampAwareness:
         # One noisy picture is not a ramp: two in a row are.
         self._bends = bool(before is not None and min(before.bend, self._view.bend) >= self.cfg.bend)
         self._view_travel = self._view_turn = 0.0
+        path = np.abs(self._view.angles) <= self.cfg.path_half_angle
+        if path.any() and self._view.obstacle[path].min() <= self.cfg.stood_near:
+            self._stood = (picture.stamp, float(self._view.obstacle[path].min()))
         # The picture is already old: the car has moved since it was taken.
         for t, travel, turn in self._moves:
             if t > picture.stamp:
@@ -122,6 +129,8 @@ class RampAwareness:
         self._view_travel += travel
         self._view_turn += turn
         self._since_sign += travel
+        if self._stood is not None:
+            self._stood = (self._stood[0], self._stood[1] - travel)
         if abs(nose_up) < self.cfg.tilt_min:
             self._level_for += travel
             if self._level_for > 2.0:         # level for longer than any ramp's top: this is the floor
@@ -207,6 +216,8 @@ class RampAwareness:
             if path.any():
                 loss = max(-G * math.sin(nose), 0.0) if nose is not None else 0.0
                 limit = min(limit, self._stopping_speed(float(np.minimum(view.free, view.obstacle)[path].min()), loss))
+            if self._stood is not None and now - self._stood[0] <= c.stood_s and self._stood[1] <= c.stood_near:
+                limit = 0.0
         elif near_ramp and c.has_depth_camera:
             limit = min(limit, 0.0 if tilted else c.blind_speed)
         elif near_ramp and c.unconfirmed_speed > 0.0:
