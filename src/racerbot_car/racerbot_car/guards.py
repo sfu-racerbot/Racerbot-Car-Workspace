@@ -33,6 +33,8 @@ CALIBRATION_KEYS = {
         'vehicle_model', 'planner_max_steering_rad', 'speed_to_erpm_gain',
         'steering_angle_to_servo_gain', 'steering_angle_to_servo_offset',
         'servo_min', 'servo_max')}},
+    'ramps.yaml': {'ramp_node': {'lidar_height': 'required', 'camera_x': 'optional',
+                                 'camera_height': 'optional', 'camera_pitch_up_deg': 'optional'}},
 }
 
 
