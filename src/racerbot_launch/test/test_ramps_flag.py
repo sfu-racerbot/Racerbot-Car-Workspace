@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-pytest.importorskip('launch')
+pytest.importorskip('launch_ros')
 from launch import LaunchContext  # noqa: E402
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction  # noqa: E402
 from launch.utilities import perform_substitutions  # noqa: E402
