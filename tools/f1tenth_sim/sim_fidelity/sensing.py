@@ -300,8 +300,8 @@ class TiltImu:
             acc = np.array([a[0] - yaw_rate ** 2 * dx + 9.81 * math.sin(seen[0]),
                             a[1] + 9.81 * math.sin(seen[1]) * math.cos(seen[0]),
                             a[2] + 9.81 * math.cos(seen[0]) * math.cos(seen[1])])
-            gyro = np.array([left_rate - yaw_rate * math.sin(nose), -nose_rate * math.cos(left) + yaw_rate * math.sin(left),
-                             yaw_rate * math.cos(nose) * math.cos(left)])
+            gyro = np.array([left_rate + yaw_rate * math.sin(nose), -nose_rate * math.cos(left) + yaw_rate * math.sin(left) * math.cos(nose),
+                             yaw_rate * math.cos(nose) * math.cos(left) + nose_rate * math.sin(left)])
             out.append((self._last + k * dt, *self._noisy(acc, gyro)))
         self._last, self._attitude = now, attitude
         return out
