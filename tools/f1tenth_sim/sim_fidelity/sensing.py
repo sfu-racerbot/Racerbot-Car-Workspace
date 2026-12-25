@@ -250,14 +250,15 @@ class TiltImu:
 
     * white noise per sample, the calibration's ``imu_gyro_noise`` and ``imu_accel_noise``, on every axis;
     * a wandering tilt of the readings (``wander``, time constant ``wander_s``): the estimator's error on a level floor was
-      1.4 to 1.8 deg (one standard deviation) nose up and 2.2 to 3.6 deg sideways, fading over about half a second;
+      1.4 to 1.8 deg (one standard deviation) nose up and, once the body's lean in corners is taken out, 1.0 to 2.5 deg
+      sideways, fading over about half a second;
     * a steady offset for the run (``offset``): it moved by 1 to 3 deg between standing and driving.
 
     Samples come at ``rate_hz`` and are handed over with the tick they fall in.
     """
 
     def __init__(self, plant, index: int = 0, seed: int = 0, rate_hz: float = 200.0,
-                 wander=(math.radians(1.5), math.radians(2.8)), wander_s: float = 0.45, offset: float = math.radians(1.5)):
+                 wander=(math.radians(1.5), math.radians(1.7)), wander_s: float = 0.45, offset: float = math.radians(1.5)):
         self.plant, self.index = plant, index
         self.rng = np.random.default_rng([seed, 59])
         self.period = 1.0 / rate_hz
@@ -276,7 +277,7 @@ class TiltImu:
         """[(t, acc, gyro)] since the last call, up to ``now``: the plant's motion over the last tick, evenly spread."""
         car = self.plant.terrain_cars[self.index]
         truth = self.plant.truth(self.index)
-        attitude = np.array([car.nose_up, car.left_up])
+        attitude = np.array([car.nose_up, car.left_up + car.lean])
         if self._last is None:
             self._last, self._attitude = now, attitude
             nose, left = attitude
@@ -299,8 +300,8 @@ class TiltImu:
             acc = np.array([a[0] - yaw_rate ** 2 * dx + 9.81 * math.sin(seen[0]),
                             a[1] + 9.81 * math.sin(seen[1]) * math.cos(seen[0]),
                             a[2] + 9.81 * math.cos(seen[0]) * math.cos(seen[1])])
-            gyro = np.array([left_rate - yaw_rate * math.sin(nose), -nose_rate * math.cos(left) + yaw_rate * math.sin(left),
-                             yaw_rate * math.cos(nose) * math.cos(left)])
+            gyro = np.array([left_rate + yaw_rate * math.sin(nose), -nose_rate * math.cos(left) + yaw_rate * math.sin(left) * math.cos(nose),
+                             yaw_rate * math.cos(nose) * math.cos(left) + nose_rate * math.sin(left)])
             out.append((self._last + k * dt, *self._noisy(acc, gyro)))
         self._last, self._attitude = now, attitude
         return out

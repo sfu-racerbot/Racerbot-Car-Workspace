@@ -25,10 +25,13 @@ class TerrainParams:
     suspension_hz: float = 5.0
     suspension_damping: float = 0.5
     grade_settle_s: float = 0.2
+    lean: float = math.radians(1.0)         # rad of outward body lean per m/s^2 of cornering
+    lean_max: float = math.radians(5.5)
+    lean_s: float = 0.05
     body_bottom: float = 0.03
     body_top: float = 0.18
     # the tilt the car reports (ramp_support.tilt on recorded runs, 2026-11-11; docs/ramps.md)
-    tilt_noise: tuple = (math.radians(1.5), math.radians(2.8))   # nose up, left up: one standard deviation
+    tilt_noise: tuple = (math.radians(1.5), math.radians(1.7))   # nose up, left up: one standard deviation
     tilt_noise_s: float = 0.45              # how long an error lasts
     tilt_offset: float = math.radians(0.5)  # what is left of the steady offset once it has been learned
     tilt_delay_ticks: int = 1
@@ -158,6 +161,7 @@ class TerrainState:
         self.axle_speed = z(2)
         self.ground = z(2)
         self.left_up = z()
+        self.lean = z()                         # the body on its springs, on top of the ground's left_up
         self.load = torch.ones(E, C, 2, device=device)
         self.grade_effort = z()
         self.rates = z(2)
@@ -196,6 +200,7 @@ class TerrainState:
         self.axles, self.ground = put(self.axles, ground), put(self.ground, ground)
         self.axle_speed = put(self.axle_speed, torch.zeros_like(self.axle_speed))
         self.left_up = put(self.left_up, roll)
+        self.lean = put(self.lean, torch.zeros_like(self.lean))
         self.load = put(self.load, torch.ones_like(self.load))
         self.grade_effort = put(self.grade_effort, torch.zeros_like(self.grade_effort))
         self.rates = put(self.rates, torch.zeros_like(self.rates))
@@ -208,7 +213,7 @@ class TerrainState:
         now = torch.stack([nose, roll], -1)
         self.tilt_line = torch.where(mask.view(1, -1, 1, 1), now.unsqueeze(0), self.tilt_line)
 
-    def ride(self, ramps, x, y, yaw, wheelbase, dt):
+    def ride(self, ramps, x, y, yaw, wheelbase, cornering, dt):
         """One substep: the axles follow the ground, and what that leaves of the load on them."""
         nose = self.nose_up(wheelbase)
         ground, roll = self.under(ramps, x, y, yaw, wheelbase, nose)
@@ -218,7 +223,10 @@ class TerrainState:
         self.ground, self.load = ground, push / G
         before = self.left_up
         self.left_up = before + (roll - before) * min(1.0, dt * math.sqrt(self.k))
-        self.rates = torch.stack([(self.nose_up(wheelbase) - nose) / dt, (self.left_up - before) / dt], -1)
+        lean = self.lean
+        target = (self.p.lean * cornering).clamp(-self.p.lean_max, self.p.lean_max)
+        self.lean = lean + (target - lean) * min(1.0, dt / self.p.lean_s)
+        self.rates = torch.stack([(self.nose_up(wheelbase) - nose) / dt, (self.left_up + self.lean - before - lean) / dt], -1)
 
     def gravity(self, nose):
         """Gravity's pull along the car's forward and left axes."""
@@ -230,6 +238,6 @@ class TerrainState:
         n = torch.randn(self.E, self.C, 2, generator=self.gen, device=self.device)
         sigma = torch.tensor(self.p.tilt_noise, device=self.device)
         self.tilt_error = fade * self.tilt_error + math.sqrt(1 - fade * fade) * sigma * n
-        now = torch.stack([nose, self.left_up], -1) + self.tilt_error + self.tilt_offset
+        now = torch.stack([nose, self.left_up + self.lean], -1) + self.tilt_error + self.tilt_offset
         self.tilt_line = torch.cat([now.unsqueeze(0), self.tilt_line[:-1]], 0)
         return self.tilt_line[-1]

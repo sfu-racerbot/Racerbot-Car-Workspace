@@ -300,6 +300,41 @@ def test_a_car_in_the_air_does_not_turn(plant):
     assert abs(p.truth(0)[4] - yaw) > math.radians(8)
 
 
+def test_the_body_leans_out_of_a_corner_and_takes_the_lidar_with_it(plant):
+    """A steady turn at v and w: v w m/s^2 of cornering leans the body 1 degree for each, either way. Leaning 5.5
+    degrees, as recorded in the hardest turns, inside beams clear a 20 cm wall from 0.93 m on that the level car sees."""
+    def turn(side, speed, **config):
+        p = plant(T.Terrain((), T.TerrainConfig(**config)))
+        p.reset(np.array([[-3.0, Y - 0.3 * side, 0.0]]), speeds=[speed])
+        for _ in range(9):
+            p.step([(0.32 * side, speed)])
+        x = p.truth(0)
+        return p, x[3] * x[5]
+    for side in (1, -1):
+        p, cornering = turn(side, 1.5)
+        car = p.terrain_cars[0]
+        assert 1.2 < side * cornering < 5.0
+        assert math.degrees(car.lean) == pytest.approx(cornering, rel=0.15)
+        assert car.left_up == 0.0                       # the ground is level: gravity does not pull it sideways
+    p, _ = turn(1, 1.5, lean=math.radians(10), lean_s=0.005)
+    assert math.degrees(p.terrain_cars[0].lean) == pytest.approx(5.5, abs=0.01)
+    p, _ = turn(1, 1.5, wall_height=0.20)
+    car = p.terrain_cars[0]
+    car.lean = math.radians(5.5)
+    angles, beams = forward_beams(p)
+    ranges, kinds = p.cast_from(0, p.calibration.lidar_offset_x, 0.11, beams, 25.0)
+    car.lean = 0.0
+    level, _ = p.cast_from(0, p.calibration.lidar_offset_x, 0.11, beams, 25.0)
+    k = int(np.argmin(np.abs(angles - math.pi / 2)))      # straight to the inside
+    clears = 0.09 / math.tan(math.radians(5.5))           # 0.93 m
+    inside = (angles > math.radians(60)) & (angles < math.radians(120))
+    over = inside & (level * np.sin(angles) > clears + 0.10)
+    under = inside & (level * np.sin(angles) < clears - 0.10)
+    assert over.sum() + under.sum() > 50, (level[k], clears)
+    assert np.all(ranges[over] > level[over] + 0.05)
+    np.testing.assert_allclose(ranges[under], level[under], atol=0.06)
+
+
 # --- the IMU ----------------------------------------------------------------------------------------------------------
 
 def test_the_imu_feels_the_slope(plant):
@@ -329,6 +364,29 @@ def test_the_gyro_turns_with_the_nose(plant):
             last = t
     assert -total == pytest.approx(p.terrain_cars[0].nose_up, abs=0.03)
     assert p.terrain_cars[0].nose_up == pytest.approx(SLOPE, abs=0.01)
+
+
+def test_yawing_on_a_slope_turns_about_the_vertical(plant):
+    """A car turning on the ramp turns about the map's up, wherever its own axes point: at every sample the gyro's vector,
+    turned into the map by the plant's attitude, has the yaw rate along z. Nose up and turning left, that shows as a turn
+    about the car's own forward axis too: + yaw rate x sin(nose)."""
+    p = plant(T.Terrain((ramp(x=-3.0, up=3.0, top=2.0, down=3.0, height=0.45),)))
+    p.reset(at(-2.4), speeds=[1.0])
+    imu = TiltImu(p, wander=(0.0, 0.0), offset=0.0)
+    along = []
+    for k in range(40):
+        p.step([(0.25, 1.0)])
+        car, truth = p.terrain_cars[0], p.truth(0)
+        got = imu.samples((k + 1) * 0.025)
+        if k > 15 and car.front[0] < 0.44:
+            gyro = np.mean([w for _, _, w in got], axis=0)
+            world = T.rotation(truth[4], car.nose_up, car.left_up + car.lean) @ gyro
+            along.append((world[2], truth[5], abs(car.nose_up), gyro[0] - car.rates[1], truth[5] * math.sin(car.nose_up)))
+    along = np.array(along)
+    assert len(along) > 10 and along[:, 1].min() > 0.5 and along[:, 2].max() > 0.1
+    noise = 4 * p.calibration.imu_gyro_noise / math.sqrt(5)
+    np.testing.assert_allclose(along[:, 0], along[:, 1], atol=noise + 0.03)
+    assert np.mean(along[:, 3]) == pytest.approx(np.mean(along[:, 4]), abs=0.04)
 
 
 # --- refusals -----------------------------------------------------------------------------------------------------------

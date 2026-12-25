@@ -54,7 +54,8 @@ What the model does:
 2. **Forces.** Gravity pulls along and across the slope. Tyre grip follows the load on each axle: light over a crest, none in the air.
 3. **Motor.** The speed controller needs a moment to learn a climb. Its measured acceleration and braking limits still hold, which is what makes the downhill stop longer.
 4. **LiDAR.** Every beam is followed in 3D until it meets the ground, another car or a wall. Walls have a height (30 cm unless you set it), so beams can pass over them.
-5. **IMU.** `sensing.TiltImu` gives the accelerometer and gyro readings of the tilted car, with the errors found below.
+5. **Lean.** In a corner the body leans outward on its springs and takes the LiDAR with it (see below).
+6. **IMU.** `sensing.TiltImu` gives the accelerometer and gyro readings of the tilted car, with the errors found below.
 
 ### For training
 
@@ -74,10 +75,21 @@ Checked on five recorded runs from 2026-11-11, both cars, on a level floor, wher
 
 | | Nose up | Sideways |
 |---|---|---|
-| Error while driving, one standard deviation | 1.4 to 1.8° | 2.2 to 3.6° |
+| Error while driving, one standard deviation | 1.4 to 1.8° | 1.0 to 2.5°, with the lean below taken out |
 | 95 % of the time within | 2.5 to 3.5° | not used by the drivers |
 
-An error fades in about 0.45 s. The BNO085's own tilt output was worse while driving: 4 to 9° at the 95 % mark. The simulators use 1.5° and 2.8° with the 0.45 s.
+An error fades in about 0.45 s. The BNO085's own tilt output was worse while driving: 4 to 9° at the 95 % mark. The simulators use 1.5° and 1.7° with the 0.45 s.
+
+## The body leans in corners
+
+The same recordings show both cars leaning **outward by about 1° for each m/s² of cornering**, up to 4 to 6° in the hardest turns. This comes from the gyro, so it is the body really turning over and not the cornering force fooling the accelerometer.
+
+At 5.5° of lean, the LiDAR's plane rises 10 cm for each metre towards the inside of the corner, and falls as much towards the outside. So in a hard turn on a flat floor:
+
+- the inside beams can pass over a low wall
+- the outside beams can hit the floor from about 1.1 m on
+
+That fits what car 2 recorded at the U-turn on 2026-11-11 (runs 142036 and 142254). While it leaned 3 to 4°, the inside wall jumped from 0.5 m to more than 5 m away, then to no return at all. A 4° lean clears a wall about 1.3 m away only if that wall is under 20 cm high, so **measure the wall height** to confirm it.
 
 ## Not measured, or not modelled
 
@@ -86,6 +98,7 @@ These are guesses until somebody checks them on a car:
 - **The suspension** (5 Hz, half damped), and so how far a wheel leaves the ground after a crest.
 - **Whether a stopped car holds on a slope** or rolls back. The simulators hold it.
 - **How fast the speed controller learns a climb** (0.2 s).
+- **The height of the course walls.** The simulators use 30 cm.
 - **Car 2's LiDAR height.** 11 cm is from the documentation. Car 1's 14 cm was taped on 2026-12-21.
 
 The simulators leave out:
