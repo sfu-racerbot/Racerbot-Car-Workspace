@@ -494,7 +494,8 @@ class FidelityPlant:
             steering = self.calibration.physical_steering(steering)
 
             if self.profile.speed_loop_model:
-                speed = self._measured_speed_loop(speed, measured_speed, index)
+                speed = (self._measured_speed_loop(speed, measured_speed) if self.terrain is None
+                         else self._slope_speed_loop(speed, measured_speed, index))
 
             if self.profile.grip_envelope and self._tyres is None:
                 accel = longitudinal_accel(speed, measured_speed, self.params)
@@ -515,7 +516,7 @@ class FidelityPlant:
         obs, reward, done, truncated, info = self.env.step(actions)
         return self._observe(obs), reward, done, truncated, info
 
-    def _measured_speed_loop(self, command: float, measured: float, index: int = 0) -> float:
+    def _measured_speed_loop(self, command: float, measured: float) -> float:
         """The gym speed command that makes gym's ``pid_accl`` produce this
         car's measured acceleration for ``command``.
 
@@ -528,22 +529,23 @@ class FidelityPlant:
         integrator and accel limit still apply unchanged.
         """
         diff = command - measured
-        if self.terrain is not None:
-            self.terrain_commands[index] = command
-        elif measured <= 0.0 and command <= 0.0:
+        if measured <= 0.0 and command <= 0.0:
             return command
         accel = speed_loop_accel(self.calibration, command, measured)
-        if self.terrain is not None:
-            accel = self.terrain_cars[index].motor_accel(accel, self.control_dt)
-            diff = accel      # the sign that picks gym's gain below: the motor may push against the speed error
-            if measured <= 0.0:      # gym's gains at a standstill or rolling back
-                gain = 2.0 * self.params.a_max / (self.params.v_max if accel > 0.0 else -self.params.v_min)
-                return measured + accel / gain
         if diff >= 0.0:
             gym_gain = 10.0 * self.params.a_max / self.params.v_max
         else:
             gym_gain = 10.0 * self.params.a_max / -self.params.v_min
         return measured + accel / gym_gain
+
+    def _slope_speed_loop(self, command: float, measured: float, index: int) -> float:
+        """``_measured_speed_loop`` on a slope: the loop's integral carries the car's weight up it, inside the same limits."""
+        self.terrain_commands[index] = command
+        accel = self.terrain_cars[index].motor_accel(speed_loop_accel(self.calibration, command, measured), self.control_dt)
+        # gym's gains: which one follows the side the command below is on, and they are a fifth at a standstill
+        gain = (10.0 if measured > 0.0 else 2.0) * self.params.a_max / (
+            self.params.v_max if accel >= 0.0 else -self.params.v_min)
+        return measured + accel / gain
 
     # -- observation -----------------------------------------------------
 
