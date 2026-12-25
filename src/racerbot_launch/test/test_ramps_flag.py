@@ -64,7 +64,7 @@ def test_the_driver_gets_both_topics_and_the_node_starts(path, monkeypatch, tmp_
 def test_gap_follow_starts_the_imu_for_ramps_alone(monkeypatch, tmp_path):
     off = dict(imu_hardware='false', steering_damping='false')
     assert 'vehicle_state_launch.py' not in expand(GAP, monkeypatch, tmp_path, **off)[1]
-    assert 'vehicle_state_launch.py' in expand(GAP, monkeypatch, tmp_path, ramps='true', **off)[1]
+    assert expand(GAP, monkeypatch, tmp_path, ramps='true', **off)[1]['vehicle_state_launch.py']['remove_gravity'] == 'true'
 
 
 def test_a_saved_map_race_passes_its_map_on(monkeypatch, tmp_path):
@@ -72,10 +72,11 @@ def test_a_saved_map_race_passes_its_map_on(monkeypatch, tmp_path):
     (tmp_path / 'raceline_profiled.csv').touch()
     run = dict(imu_hardware='false', run_dir=str(tmp_path), seed_start='false')
     said, includes = expand(RACE, monkeypatch, tmp_path, **run)
-    assert said == {} and 'ramp_launch.py' not in includes
+    assert said == {} and 'ramp_launch.py' not in includes and 'remove_gravity' not in includes['vehicle_state_launch.py']
     said, includes = expand(RACE, monkeypatch, tmp_path, ramps='true', **run)
     assert said == {'scan_topic': '/scan/ramps', 'ramp_topic': '/ramp/state'}
     assert includes['ramp_launch.py'] == {'ramp_map_yaml': str(tmp_path / 'map.yaml')}
+    assert includes['vehicle_state_launch.py']['remove_gravity'] == 'true'
 
 
 @pytest.mark.parametrize('ramps', ['true', 'false'])

@@ -92,7 +92,8 @@ def _actions(context, *args, **kwargs):
         ))
     # Without the BNO there is no trusted forward accelerometer on car 1 (the
     # VESC's mount rotation is still car 2's): publish the wheel speed as is.
-    overrides = {'publish_odom_tf': publish_tf}
+    overrides = {'publish_odom_tf': publish_tf,
+                 'remove_gravity': LaunchConfiguration('remove_gravity').perform(context).strip().lower() in ('true', '1')}
     if hardware and not bno:
         overrides['accel_source'] = 'none'
     actions.append(Node(
@@ -121,5 +122,9 @@ def generate_launch_description():
             'publish_odom_tf', default_value='false',
             description='Publish odom_imu -> odom for slam_toolbox (gyro odometry). '
                         'Only with slam_toolbox on odom_frame: odom_imu.'),
+        DeclareLaunchArgument(
+            'remove_gravity', default_value='false',
+            description='A course with ramps: take gravity out of the forward accelerometer on a slope, '
+                        'for /odom/fused. The drivers\' ramps:=true sets it (docs/ramps.md).'),
         OpaqueFunction(function=_actions),
     ])

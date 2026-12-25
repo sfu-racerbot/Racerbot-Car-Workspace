@@ -122,6 +122,16 @@ class TiltEstimator:
         return True
 
 
-def forward_accel_without_gravity(ax: float, nose_up: float) -> float:
-    """The accelerometer's forward reading with the slope's share taken out: on a climb it reads +g sin(nose_up)."""
-    return ax - G * math.sin(nose_up)
+SLOPE = math.radians(4.0)             # less than this is not a slope: on real flat drives the tilt is off by up to 3.5 deg
+
+
+class GravityOut:
+    """The accelerometer's forward reading without a slope's share: on a climb it reads +g sin(nose_up), 1.5 m/s^2 on the 15 %
+    test ramp. On the flat nothing is taken out, so nothing changes there."""
+
+    def __init__(self, config: TiltConfig = TiltConfig()):
+        self.tilt = TiltEstimator(config)
+
+    def __call__(self, t: float, acc, gyro, wheel_speed: float) -> float:
+        nose = self.tilt.nose_up if self.tilt.update(t, acc, gyro, wheel_speed) else 0.0
+        return float(acc[0]) - (G * math.sin(nose) if abs(nose) >= SLOPE else 0.0)

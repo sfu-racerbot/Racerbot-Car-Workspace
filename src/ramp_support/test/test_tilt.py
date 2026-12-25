@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-from ramp_support.tilt import G, TiltConfig, TiltEstimator, forward_accel_without_gravity
+from ramp_support.tilt import G, GravityOut, TiltConfig, TiltEstimator
 
 DT = 0.005
 CFG = TiltConfig(imu_x=0.0)
@@ -135,9 +135,33 @@ def test_not_ready_before_it_has_stood_still():
     assert not est.ready
 
 
-@pytest.mark.parametrize('nose', [0.15, -0.15, 0.0])
-def test_gravity_comes_out_of_the_forward_reading(nose):
-    assert forward_accel_without_gravity(1.2 + G * math.sin(nose), nose) == pytest.approx(1.2)
+class Ideal(GravityOut):
+    """Stands in for the estimator in ride(): notes how far the cleaned reading is from the car's true acceleration."""
+    truth, off = 0.0, ()
+
+    def update(self, t, acc, gyro, v):
+        self.off += (self(t, acc, gyro, v) - self.truth,)
+
+
+@pytest.mark.parametrize('degrees', [8.5, -8.5])
+def test_a_slope_comes_out_of_the_forward_reading(degrees):
+    nose, out = math.radians(degrees), Ideal(CFG)
+    t, v, last = ride(out, 0.5)
+    t, v, last = ride(out, 0.25, nose=lambda s: nose * s / 0.25, speed=1.5, t0=t, last=last)
+    out.truth, out.off = 1.0, ()
+    ride(out, 1.0, nose=nose, accel=1.0, speed=v, t0=t, last=last)
+    assert max(map(abs, out.off)) < 0.25             # with the slope left in it would be 1.45
+
+
+def test_on_the_flat_the_reading_is_the_accelerometers_own():
+    """3 degrees is what a flat floor and a crooked mount can look like: not taken for a slope."""
+    out = GravityOut(CFG)
+    out(0.0, (0.0, 0.0, G), (0.0, 0.0, 0.0), 1.0)
+    for k in range(1, 21):
+        turn = (0.0, -math.radians(3.0) / 0.1, 0.0)
+        reading = out(k * 0.005, (0.7, 0.0, G), turn, 1.0)
+        assert reading == 0.7
+    assert math.degrees(out.tilt.nose_up) > 2.5
 
 
 def test_the_gyro_leads_and_the_accelerometer_only_corrects():

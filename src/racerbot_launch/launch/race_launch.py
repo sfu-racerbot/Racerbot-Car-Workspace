@@ -222,6 +222,9 @@ def generate_launch_description():
         imu = LaunchConfiguration('imu').perform(context)
         odometry_topic = pf_odometry_topic(
             imu, LaunchConfiguration('pf_gyro_odom').perform(context), run_dir)
+        ramps = _flag('ramps', LaunchConfiguration('ramps').perform(context))
+        if ramps and not _flag('imu', imu):
+            raise RuntimeError('ramps:=true needs imu:=true: without the IMU the car cannot tell a slope from a floor.')
         imu_actions = []
         if _flag('imu', imu):
             hardware, _ = select_imu_hardware(
@@ -231,10 +234,8 @@ def generate_launch_description():
                     get_package_share_directory('imu_bridge'),
                     'launch', 'vehicle_state_launch.py')),
                 # PF owns map -> laser; racing must never parent odom.
-                launch_arguments={'hardware': hardware, 'publish_odom_tf': 'false'}.items()))
-        ramps = _flag('ramps', LaunchConfiguration('ramps').perform(context))
-        if ramps and not _flag('imu', imu):
-            raise RuntimeError('ramps:=true needs imu:=true: without the IMU the car cannot tell a slope from a floor.')
+                launch_arguments={'hardware': hardware, 'publish_odom_tf': 'false',
+                                  **({'remove_gravity': 'true'} if ramps else {})}.items()))
         steering_law = LaunchConfiguration('steering_law').perform(context)
         seeder = None
         if not run_dir:

@@ -194,7 +194,8 @@ def generate_launch_description(imu_probe=None):
             actions.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(
                 os.path.join(get_package_share_directory('imu_bridge'), 'launch',
                              'vehicle_state_launch.py')),
-                launch_arguments={'hardware': hardware}.items()))
+                launch_arguments={'hardware': hardware,
+                                  **({'remove_gravity': 'true'} if ramps else {})}.items()))
         return actions
 
     return LaunchDescription([opponent_arg, max_speed_arg, imu_arg, imu_all_arg, steering_damping_arg,
