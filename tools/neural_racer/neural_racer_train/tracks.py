@@ -48,6 +48,7 @@ class TrackSpec:
     w_left: np.ndarray                   # (N,)
     w_right: np.ndarray                  # (N,)
     obstacles: np.ndarray = field(default_factory=lambda: np.zeros((0, 4)))  # x, y, half_w, half_h (axis-aligned)
+    ramps: tuple = ()                    # ramp_support.geometry.Ramp, each right across the track
 
 
 @dataclass
@@ -336,7 +337,8 @@ def rasterize(spec: TrackSpec, resolution: float = RESOLUTION) -> RasterTrack:
     inside = ndimage.distance_transform_edt(occ) * resolution - resolution / 2
     sdf = np.where(free, outside, -inside).astype(np.float32)
     digest = hashlib.sha256(occ.tobytes() + np.array([resolution, *lo], np.float64).tobytes()
-                            + np.array(occ.shape, np.int64).tobytes()).hexdigest()[:16]
+                            + np.array(occ.shape, np.int64).tobytes() + repr(spec.ramps or '').strip("'").encode()
+                            ).hexdigest()[:16]
     return RasterTrack(spec, occ, sdf, (float(lo[0]), float(lo[1])), resolution, lap_length(c), digest)
 
 
@@ -396,6 +398,70 @@ def from_gym_map(map_dir, name: str, resolution: float = RESOLUTION) -> RasterTr
     digest = hashlib.sha256(occ.tobytes() + np.array([res, *origin], np.float64).tobytes()
                             + np.array(occ.shape, np.int64).tobytes()).hexdigest()[:16]
     return RasterTrack(spec, occ, sdf, origin, res, lap_length(centre), digest)
+
+
+@dataclass(frozen=True)
+class RampGenConfig:
+    """Ramps for training tracks. The slopes run past the 15 % that ICRA 2026 allowed, as far as the test courses go."""
+    most: int = 2
+    slope: tuple = (0.06, 0.25)
+    height: tuple = (0.08, 0.35)
+    top: tuple = (0.0, 2.0)
+    min_radius: float = 4.0              # m: sharper bends than this get no ramp
+    clear: float = 1.5                   # m between two ramps, foot to foot
+
+
+def with_ramps(spec: TrackSpec, rng, cfg: RampGenConfig = RampGenConfig(), tries: int = 40) -> TrackSpec:
+    """``spec`` with one to ``cfg.most`` ramps right across it, climbed in the driving direction. Up and down slopes are
+    drawn apart, so a track is a different one the other way round. A track with no room for one comes back without."""
+    from ramp_support.geometry import Ramp
+    c = spec.centre
+    n, L = len(c), lap_length(c)
+    step = max(int(round(0.5 / SPACING)), 1)
+    kappa = np.abs(signed_curvature(c[::step])).repeat(step)[:n]
+    if len(kappa) < n:
+        kappa = np.concatenate([kappa, np.full(n - len(kappa), kappa[-1])])
+    ramps, taken = [], []
+    want = int(rng.integers(1, cfg.most + 1))
+    for _ in range(tries):
+        if len(ramps) == want:
+            break
+        height = rng.uniform(*cfg.height)
+        up, down = height / rng.uniform(*cfg.slope), height / rng.uniform(*cfg.slope)
+        top = float(rng.uniform(*cfg.top))
+        length = up + top + down
+        cells = int(math.ceil(length / L * n))
+        if length > 0.4 * L:
+            continue
+        i0 = int(rng.integers(n))
+        span = (i0 + np.arange(-3, cells + 4)) % n
+        if kappa[span].max() > 1.0 / cfg.min_radius:
+            continue
+        s0 = i0 * L / n
+        gaps = [min(abs(s0 - a) % L, L - abs(s0 - a) % L) for a, _ in taken]
+        if any(g < length + b + cfg.clear for g, (_, b) in zip(gaps, taken)):
+            continue
+        ends = c[span[0]], c[span[-1]]
+        yaw = math.atan2(*(ends[1] - ends[0])[::-1])
+        along = np.array([math.cos(yaw), math.sin(yaw)])
+        middle = c[span].mean(axis=0)
+        foot = middle - along * length / 2
+        side = np.abs((c[span] - foot) @ np.array([-along[1], along[0]])) + np.maximum(spec.w_left, spec.w_right)[span]
+        width = 2 * (float(side.max()) + 0.3)
+        # Nothing else of the track may lie under the ramp.
+        u = (c - foot) @ along
+        v = (c - foot) @ np.array([-along[1], along[0]])
+        reach = width / 2 + np.maximum(spec.w_left, spec.w_right)
+        under = (u > -0.3) & (u < length + 0.3) & (np.abs(v) < reach)
+        under[span] = False
+        near = np.zeros(n, dtype=bool)
+        near[(i0 + np.arange(-12, cells + 13)) % n] = True
+        if np.any(under & ~near):
+            continue
+        ramps.append(Ramp(x=float(foot[0]), y=float(foot[1]), yaw=yaw, up=up, top=top, down=down, height=height,
+                          width=width, name=f'ramp {len(ramps) + 1}'))
+        taken.append((s0, length))
+    return replace(spec, ramps=tuple(ramps))
 
 
 def start_grid(spec: TrackSpec, n_cars: int, rng, stagger: float = 1.0):

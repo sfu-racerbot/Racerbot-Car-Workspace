@@ -247,6 +247,11 @@ Single-car runs were not affected: the full `gap_follow` sweep (11 tracks,
 A lone car's padded body only touches a wall when it is already nearly
 stopped, and gym's TTC needs closing speed to fire.
 
+### 13. Ramps (`terrain.py`, 2026-12-25)
+
+`FidelityPlant(..., terrain=Terrain(ramps))` drives on ramps: the car tilts, gravity acts, a crest can lift the wheels, and
+LiDAR beams hit the floor or pass over the walls. Off unless you pass it. See [docs/ramps.md](../../docs/ramps.md).
+
 ## Profiles
 
 `--fidelity` picks how much of this applies.

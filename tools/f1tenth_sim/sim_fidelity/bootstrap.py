@@ -24,6 +24,7 @@ def bootstrap() -> Path:
         SIM_ROOT / "f1tenth_gym",
         ROOT / "src" / "gap_follow",
         ROOT / "src" / "pure_pursuit",
+        ROOT / "src" / "ramp_support",
     ):
         text = str(import_path)
         if text not in sys.path:

@@ -20,6 +20,7 @@ from neural_racer import observation as obs
 from neural_racer.safety_wrapper import WrapperConfig
 from neural_racer_train.gpu_sim import actuation, contact, imu as imu_mod, lidar, race as race_mod
 from neural_racer_train.gpu_sim import observation_torch as ot
+from neural_racer_train.gpu_sim import terrain as terrain_mod
 from neural_racer_train.gpu_sim.dynamics import rk4, st_derivative
 from neural_racer_train.gpu_sim.params import (CONTROL_DT, INTEGRATOR_DT, SPEED_DELAY_JITTER,
                                              RANDOMIZATION_PROFILES, BatchParams, CarParams,
@@ -29,6 +30,8 @@ from neural_racer_train.gpu_sim.safety_torch import SafetyTorch, nominal_angles
 SUBSTEPS = int(round(CONTROL_DT / INTEGRATOR_DT))       # 5
 IMU_EVERY = 4                                           # substeps: 20 ms, 50 Hz
 RANGE_MIN, RANGE_MAX = 0.05, 30.0                       # sim scan validity, as the car's driver reports
+G_SLOPE = terrain_mod.G
+HOLD_SPEED = 0.1                                        # m/s: with zero commanded, slower than this is stopped
 PRIV_DIM = 256 + 8 + 18 + 4
 EPISODE_REACTIVE, EPISODE_MAP, EPISODE_HANDOVER = 0, 1, 2
 
@@ -59,7 +62,8 @@ class BatchedRaceSim:
                  max_seconds: float = 90.0, cast_limit: float = 12.0, cast_iters: int = 48,
                  reward_cfg: race_mod.RewardConfig = race_mod.RewardConfig(),
                  wrapper_cfg: WrapperConfig = WrapperConfig(max_speed=6.37),
-                 car_id: str | None = None, randomization: str = 'wide'):
+                 car_id: str | None = None, randomization: str = 'wide',
+                 terrain: terrain_mod.TerrainParams | None = None):
         E, C = num_envs, max_cars
         if randomization not in RANDOMIZATION_PROFILES:
             raise ValueError(f'unknown randomization profile {randomization!r}')
@@ -97,6 +101,19 @@ class BatchedRaceSim:
         self.hist = ot.ObsHistory(E, C, device)
         self.race = race_mod.RaceState(E, C, device)
         self._make_delays()
+        # Ramps: None is the flat simulator, unchanged. `tilt` is what the car's own estimator reports (nose up, left
+        # up, rad), `scan_kind` what each beam of the newest scan met (terrain.WALL, GROUND, CAR, NONE).
+        self.terrain = terrain
+        self.land = None
+        if terrain is not None:
+            if pool.max_ramps < 1:
+                raise ValueError('terrain needs a TrackPool with max_ramps >= 1')
+            self.land = terrain_mod.TerrainState(E, C, terrain, device, self.gen)
+            self.tilt = z(E, C, 2)
+            self.scan_kind = z(E, C, obs.N_BEAMS, dt=torch.uint8)
+            self.kind_now = z(E, C, obs.N_BEAMS, dt=torch.uint8)
+            a = self.angles
+            self._beam_dirs = torch.stack([torch.cos(a), torch.sin(a), torch.zeros_like(a)], -1)
 
     # --- parameters, per car -----------------------------------------------------------
 
@@ -161,6 +178,10 @@ class BatchedRaceSim:
         g = torch.randn(n, self.C, generator=self.gen, device=self.device)
         self.gyro_bias[ids] = g * self.p.imu_gyro_bias[ids].view(-1, 1)
         self._make_delays_for(ids)
+        if self.land is not None:
+            self.land.reset(mask, self.pool.ramps[self.slot], *self._rear_axle_flat(), self.p.wheelbase.view(-1, 1),
+                            self.randomize)
+            self.tilt = torch.where(mask.view(-1, 1, 1), self.land.tilt_line[-1], self.tilt)
         car_mask = mask.view(-1, 1).expand(self.E, self.C)
         self.hist.reset(car_mask)
         cx, cy = self.x[..., 0], self.x[..., 1]
@@ -168,6 +189,8 @@ class BatchedRaceSim:
         self.race.reset(mask, idx, s)
         ranges = self._scan()
         self.scan_now[ids], self.scan_next[ids] = ranges[ids], ranges[ids]
+        if self.land is not None:
+            self.kind_now[ids] = self.scan_kind[ids]
         self._push_sensors(mask)
 
     def _make_delays_for(self, ids):
@@ -180,7 +203,12 @@ class BatchedRaceSim:
     # --- geometry --------------------------------------------------------------------------
 
     def _rear_axle(self):
-        lr = self.p.lr.view(-1, 1)
+        if self.land is not None:
+            return self._rear_axle_flat(torch.cos(self.land.nose_up(self.p.wheelbase.view(-1, 1))))
+        return self._rear_axle_flat()
+
+    def _rear_axle_flat(self, shrink=1.0):
+        lr = self.p.lr.view(-1, 1) * shrink
         yaw = self.x[..., 4]
         return self.x[..., 0] - lr * torch.cos(yaw), self.x[..., 1] - lr * torch.sin(yaw), yaw
 
@@ -191,7 +219,30 @@ class BatchedRaceSim:
         yaw = self.x[..., 4]
         return self.x[..., 0] + fwd * torch.cos(yaw), self.x[..., 1] + fwd * torch.sin(yaw)
 
+    def _sensor(self, forward, up):
+        """(position, body-to-map rotation) of a point `forward` of the rear axle and `up` off the ground, (E, C, ...)."""
+        x, y, yaw = self._rear_axle()
+        R = terrain_mod.rotation(yaw, self.land.nose_up(self.p.wheelbase.view(-1, 1)), self.land.left_up + self.land.lean)
+        offset = torch.stack([forward.expand_as(x), torch.zeros_like(x), up.expand_as(x)], -1)
+        return torch.stack([x, y, self.land.axles[..., 1]], -1) + (R * offset.unsqueeze(-2)).sum(-1), R
+
+    def cast_from(self, forward, up, directions, cast_limit=None):
+        """Exact (ranges, what was hit) of rays (B, 3) in the cars' axes from a sensor at (forward, up): (E, C, B)."""
+        origin, R = self._sensor(forward, up)
+        t = self.terrain
+        centre, axes = self._sensor((self.p.wheelbase / 2).view(-1, 1),
+                                    torch.full((1, 1), (t.body_bottom + t.body_top) / 2, device=self.device))
+        half = torch.tensor([self.car.body_length / 2, self.car.body_width / 2, (t.body_top - t.body_bottom) / 2],
+                            device=self.device)
+        return terrain_mod.cast(self.pool, self.slot, self.pool.ramps[self.slot], origin, R, directions, t.wall_height,
+                                (centre, axes, half, self.active) if self.C > 1 else None,
+                                cast_limit=self.cast_limit if cast_limit is None else cast_limit, iters=self.cast_iters)
+
     def _scan(self):
+        if self.land is not None:
+            r, kind = self.cast_from(self.p.lidar_offset_x.view(-1, 1), self.land.lidar_height.view(-1, 1), self._beam_dirs)
+            self.scan_kind = kind.to(torch.uint8)
+            return lidar.add_noise(r, self.p.lidar_noise_std, self.p.lidar_dropout_rate, self.gen, RANGE_MAX)
         yaw = self.x[..., 4]
         fwd = (self.p.lidar_offset_x - self.p.lr).view(-1, 1)
         ox = self.x[..., 0] + fwd * torch.cos(yaw)
@@ -329,6 +380,56 @@ class BatchedRaceSim:
 
     # --- one control tick -------------------------------------------------------------------
 
+    def _actuate_on_terrain(self, steer, speed, pc):
+        """actuation.actuate on a slope: the speed loop's integral carries the car's weight up it, inside the measured
+        limits, and the grip clamp knows how much load the tyres have."""
+        p, v = pc, self.x[..., 3]
+        command = torch.clamp(speed, p.speed_min, p.speed_max) * p.speed_command_scale
+        diff = command - v
+        up = torch.minimum(p.speed_loop_accel_gain * diff, p.speed_loop_accel_max)
+        down = -torch.minimum(p.speed_loop_brake_gain * (-diff - p.speed_loop_brake_deadband).clamp_min(0), p.speed_loop_brake_max)
+        asked = torch.where(diff >= 0, up, down)
+        pull = G_SLOPE * torch.sin(self.land.nose_up(p.wheelbase))
+        effort = self.land.grade_effort
+        self.land.grade_effort = effort + (pull - effort) * min(1.0, CONTROL_DT / self.terrain.grade_settle_s)
+        accel = torch.minimum(torch.maximum(asked + self.land.grade_effort, -p.speed_loop_brake_max), p.speed_loop_accel_max)
+        accel = actuation.accl_constraints(v, accel, p.v_switch, p.a_max, p.gym_v_min, p.gym_v_max)
+        load = self.land.load.mean(-1).clamp(0.02, 1.5)
+        lighter = BatchParams({**{k: t for k, t in vars(p).items() if isinstance(t, torch.Tensor)}, 'a_max': p.a_max * load},
+                              self.device)
+        wheel = actuation.wheel_angle(actuation.linkage(steer * p.steer_gain + p.steer_trim_error, p), p)
+        wheel = actuation.grip_clamp(wheel, v, accel, lighter)
+        return torch.stack([actuation.servo_velocity(wheel, self.x[..., 2], p), accel], -1), command <= 0.0
+
+    def _ride_terrain(self, u, pc, held):
+        """One integrator step on the slope (sim_fidelity/terrain.py's order): tyres by load, gravity, the map distance a
+        slope shortens, then the axles."""
+        land, before = self.land, self.x
+        lf, lr = land.load[..., 0], land.load[..., 1]
+        limit = torch.maximum(pc.a_max, pc.speed_loop_accel_max) * 0.5 * (lf + lr)
+        u = torch.stack([u[..., 0], torch.minimum(torch.maximum(u[..., 1], -limit), limit)], -1)
+        loaded = BatchParams({**{k: t for k, t in vars(pc).items() if isinstance(t, torch.Tensor)},
+                              'C_Sf': pc.C_Sf * lf, 'C_Sr': pc.C_Sr * lr}, self.device)
+        after = rk4(before, u, loaded, INTEGRATOR_DT)
+        nose = land.nose_up(pc.wheelbase)
+        along, across = land.gravity(nose)
+        beta, v = after[..., 6], after[..., 3]
+        ground = (lf > 0) | (lr > 0)
+        v2 = torch.where(ground, v + (along * torch.cos(beta) + across * torch.sin(beta)) * INTEGRATOR_DT, v)
+        beta2 = torch.where(ground & (v > 0.5), beta + (across * torch.cos(beta) - along * torch.sin(beta))
+                            / v.clamp(min=0.5) * INTEGRATOR_DT, beta)
+        stop = held & (before[..., 3] >= 0) & ((v2 < 0) | ((before[..., 3] <= HOLD_SPEED) & (v2 <= HOLD_SPEED)))
+        v2 = torch.where(stop, torch.zeros_like(v2), v2)
+        shrink = torch.cos(nose)
+        xy = before[..., :2] + (after[..., :2] - before[..., :2]) * shrink.unsqueeze(-1)
+        x = torch.stack([xy[..., 0], xy[..., 1], after[..., 2], v2, after[..., 4], after[..., 5], beta2], -1)
+        back = pc.lr * shrink
+        (u0, w0), (u1, w1) = ((q[..., 3] * torch.cos(q[..., 6]), q[..., 3] * torch.sin(q[..., 6])) for q in (before, x))
+        cornering = (w1 - w0) / INTEGRATOR_DT + x[..., 5] * (u0 + u1) / 2
+        land.ride(self.pool.ramps[self.slot], x[..., 0] - back * torch.cos(x[..., 4]), x[..., 1] - back * torch.sin(x[..., 4]),
+                  x[..., 4], pc.wheelbase, cornering, INTEGRATOR_DT)
+        return x, u, loaded
+
     def step(self, actions):
         """actions (E, C, 2): the networks' (steering, speed). Returns a dict of (E, C) / (E,) tensors."""
         E, C = self.E, self.C
@@ -344,16 +445,28 @@ class BatchedRaceSim:
 
         d_s = self.steer_delay.push(steer)
         d_v = self.speed_delay.push(speed)
-        u = actuation.actuate(d_s, d_v, self.x[..., 3], self.x[..., 2], pc)
+        if self.land is None:
+            u = actuation.actuate(d_s, d_v, self.x[..., 3], self.x[..., 2], pc)
+        else:
+            u, held = self._actuate_on_terrain(d_s, d_v, pc)
         dist = (self.p.imu_offset_x - self.p.lr).view(-1, 1)
         for _ in range(SUBSTEPS):
-            self.x = rk4(self.x, u, pc, INTEGRATOR_DT)
+            before = self.x
+            if self.land is None:
+                self.x = rk4(self.x, u, pc, INTEGRATOR_DT)
+            else:
+                self.x, u_now, pc_now = self._ride_terrain(u, pc, held)
             self.substep += 1
             # Computed every substep and masked, rather than `if take.any():` --
             # that test is a GPU->host sync, five times a tick.
             take = (self.substep % IMU_EVERY == 0).view(-1, 1)
-            f = st_derivative(self.x, u, pc)
+            f = st_derivative(self.x, u, pc) if self.land is None else st_derivative(self.x, u_now, pc_now)
             gz, ax, ay = imu_mod.specific_force(self.x, f, dist)
+            if self.land is not None:      # the IMU also feels the slope, and turns with the car
+                nose = self.land.nose_up(self.p.wheelbase.view(-1, 1))
+                ax = ax + (self.x[..., 3] - before[..., 3]) / INTEGRATOR_DT - f[..., 3] + G_SLOPE * torch.sin(nose)
+                ay = ay + G_SLOPE * torch.cos(nose) * torch.sin(self.land.left_up + self.land.lean)
+                gz = gz * torch.cos(nose) * torch.cos(self.land.left_up + self.land.lean)
             noise = torch.randn(E, C, 3, generator=self.gen, device=self.device)
             sample = torch.stack([
                 gz + self.gyro_bias + noise[..., 0] * self.p.imu_gyro_noise.view(-1, 1),
@@ -394,6 +507,9 @@ class BatchedRaceSim:
         env_done = timeout | ~self.alive.any(-1)
         # sensors for the next tick: the scan is one tick stale, like the car's
         self.scan_now = self.scan_next
+        if self.land is not None:
+            self.kind_now = self.scan_kind
+            self.tilt = self.land.read_tilt(self.land.nose_up(self.p.wheelbase.view(-1, 1)), CONTROL_DT)
         self.scan_next = self._scan()
         self.hist.push_command(steer, speed)
         self._push_sensors()
