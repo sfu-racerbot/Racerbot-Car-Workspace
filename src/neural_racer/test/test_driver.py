@@ -400,13 +400,33 @@ def test_practice_goes_up_a_step_after_three_clean_laps_and_down_after_a_bad_one
     assert s.clean_speed == 1.0
 
 
-def test_two_bad_laps_end_practice_at_the_last_proven_speed():
+def test_a_speed_that_goes_wrong_twice_is_left_alone_and_the_corners_are_next():
     s = session.Session(two_corners(), 3.0, 'm', 'rb2')
     _, t = laps(s, 8)
     assert s.speed == 2.0 and s.clean_speed == 1.5
-    said, _ = laps(s, 3, touch=(0, 1), t=t)
-    assert sum('stopped on the way' in line for line in said) == 2
-    assert s.finished and s.speed == s.clean_speed == 1.5
+    said, t = laps(s, 3, touch=(0, 1), t=t)
+    assert sum('stopped on the way' in line for line in said) == 2 and any('1.5 m/s is as fast as it stays clean' in line for line in said)
+    assert s.finished is None and s.phase == 'corners' and s.speed == s.clean_speed == 1.5 and s.coach.trial
+    s = session.Session(two_corners(), 3.0, 'm', 'rb2')                    # the same with clean laps in between
+    _, t = laps(s, 8)
+    for _ in range(2):
+        assert s.speed == 2.0 and s.phase == 'speed'
+        _, t = laps(s, 1, touch=(0,), t=t)
+        if s.phase == 'speed':
+            assert s.speed == 1.5
+            _, t = laps(s, 5, t=t)
+    assert s.phase == 'corners' and s.speed == 1.5
+
+
+def test_two_bad_laps_at_a_speed_that_worked_end_practice():
+    s = session.Session(two_corners(), 1.0, 'm', 'rb2')
+    _, t = laps(s, 5)
+    assert s.phase == 'corners'
+    said, t = laps(s, 3, touch=(0, 1), t=t)
+    assert s.finished and any('Practice is over' in line for line in said) and s.speed == s.clean_speed == 1.0
+    never = session.Session(two_corners(), 2.0, 'm', 'rb2')
+    laps(never, 2, touch=(0, 1))
+    assert never.finished and never.speed == 1.0 and never.clean_speed == 0.0
 
 
 def test_letting_go_of_lb_counts_only_on_the_way_round():

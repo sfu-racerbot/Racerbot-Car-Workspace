@@ -18,7 +18,7 @@ import sys
 from ament_index_python.packages import get_package_share_directory
 
 DEFAULTS = {'track': '', 'run_dir': '', 'practice': 'false', 'time_trial': 'false', 'max_speed': '0', 'model': '', 'shadow': 'false',
-            'corner_points': 'true', 'camera': 'auto', 'imu': 'true', 'start': 'anywhere'}
+            'corner_points': 'false', 'camera': 'auto', 'imu': 'true', 'start': 'anywhere'}
 
 
 def flag(name, value):

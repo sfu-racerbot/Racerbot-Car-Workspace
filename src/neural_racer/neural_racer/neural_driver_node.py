@@ -48,7 +48,7 @@ class NeuralDriverNode(Node):
         p('run_dir', '')                        # map.yaml and the racing line; empty drives without a map
         p('line', 'raceline_profiled.csv')
         p('practice', False)
-        p('corner_points', True)                # practise brake, turn-in and speed-up points, not only corner speeds
+        p('corner_points', False)               # practise brake, turn-in and speed-up points too: no gain shown yet
         p('time_trial', False)
         p('max_speed', 1.0)
         p('shadow', True)

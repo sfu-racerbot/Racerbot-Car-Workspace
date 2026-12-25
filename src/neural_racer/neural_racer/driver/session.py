@@ -4,8 +4,9 @@
     2. corners        the coach (practice.py) moves each corner's speed and its brake, turn-in and speed-up points
 
 A lap that is not clean takes the top speed down a step in part 1, and puts the coach's last changes back in part 2.
-Letting go of LB on the way round counts as one, because that is how a person stops a car that has hit something. Two in a
-row that are not clean end the session: the car drives on at the last speed that worked, and says so.
+Letting go of LB on the way round counts as one, because that is how a person stops a car that has hit something. A step that
+goes wrong twice is too fast for this course, and part 2 starts at the last step that worked. Two laps in a row that are not
+clean at a speed that had worked end the session: the car drives on at that speed, and says so.
 Race launches then allow no more than `clean_speed`, the fastest step with three clean laps in a row.
 """
 import json
@@ -34,6 +35,7 @@ class Session:
         self.k = max([i for i, v in enumerate(self.steps) if v <= start_speed + 1e-9], default=0)
         self.coach = Coach(table, points)
         self.phase, self.run, self.bad = 'speed', 0, 0
+        self.failed = [0] * len(self.steps)     # laps not clean at each step
         self.clean_speed = 0.0
         self.laps = []                          # {time, clean, speed, why}
         self.finished = None                    # why the session ended
@@ -107,9 +109,13 @@ class Session:
         self.run = self.run + 1 if clean else 0
         if self.run >= CLEAN_LAPS:
             self.clean_speed = max(self.clean_speed, self.speed)
-        if self.bad >= 2:
-            self.finished = 'two laps in a row were not clean'
-            self.k = max([i for i, v in enumerate(self.steps) if v <= self.clean_speed + 1e-9], default=0)
+        proven = max([i for i, v in enumerate(self.steps) if v <= self.clean_speed + 1e-9], default=0)
+        self.failed[self.k] += not clean
+        if self.phase == 'speed' and self.clean_speed > 0.0 and (self.bad >= 2 or self.failed[self.k] >= 2):
+            self.k, self.run, self.bad, self.phase = proven, 0, 0, 'corners'        # fast enough: now the corners, at a speed that works
+            said += f'. {self.speed:.1f} m/s is as fast as it stays clean here'
+        elif self.bad >= 2:
+            self.finished, self.k = 'two laps in a row were not clean', proven
             return f'{said}. Practice is over: {self.finished}'
         if self.phase == 'speed':
             if not clean:

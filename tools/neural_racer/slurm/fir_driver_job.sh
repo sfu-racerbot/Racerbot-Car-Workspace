@@ -46,6 +46,9 @@ print(driver_eval.best(Path('${NR_BASE}/archive'))['snapshot'])")"
         model="$(python -m ${M}.driver.export "${NR_BASE}/archive/${best}" --out "${NR_BASE}/models" | tail -1)"
         verdict=0
         python -m ${M}.driver.gate --model "${model}" --settings "${NR_BASE}/settings" --workers "${CPUS}" ${NR_GATE_ARGS:-} || verdict=$?
+        # Do the brake, turn-in and speed-up points beat practised speeds alone, with this model? The guide says what follows from it.
+        python -W ignore -m ${M}.driver.practise --model "${model}" --settings "${NR_BASE}/settings/rb2" --workers "${CPUS}" \
+            --out "${model}/practice.jsonl" ${NR_PRACTISE_ARGS:-} | tail -14 | tee "${model}/practice.txt" || true
         # Temporary storage is cleared of old files: keep the models, their reports, the logs and the best checkpoint.
         keep="${NR_KEEP:?}/$(basename "${NR_BASE}")"; mkdir -p "${keep}/checkpoints"
         cp -r "${NR_BASE}/models" "${NR_BASE}/archive/eval" "${NR_BASE}/bench" "${keep}/" 2>/dev/null || true

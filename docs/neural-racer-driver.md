@@ -106,9 +106,11 @@ ros2 launch racerbot_launch neural_race_launch.py run_dir:="$RUN_DIR" practice:=
 ```
 
 - The first laps are at 1.0 m/s. Three clean laps in a row add 0.5 m/s, up to `max_speed`.
-- A lap that is not clean takes 0.5 m/s off. **Letting go of LB on the way round counts as one,** because that is how you stop a car that hit something. Two in a row end the session.
-- At the top speed it then tries small changes to each corner, a few per lap, and keeps what is quicker over that corner. @@POINTS@@
+- A lap that is not clean takes 0.5 m/s off. A speed that goes wrong twice is too fast for this course, and it settles on the last one that worked. **Letting go of LB on the way round counts as one,** because that is how you stop a car that hit something. Two in a row at a speed that had worked end the session.
+- At the top speed it then tries small changes to each corner, a few per lap, and keeps what is quicker over that corner. That is the corner's speed. With `corner_points:=true` it also tries braking later, turning in earlier and speeding up earlier.
 - Without a measured floor practice stops at 2.0 m/s.
+
+**The points are off for now, because they gained nothing.** In the simulator the small run's network practised four courses with and without them. Practised speeds alone made the flying lap 0.4% quicker. The points on top changed it by 0.01%. That network has hardly learned to use them, so the last cluster step repeats the comparison with the fully trained one and writes `practice.txt` beside it. Turn them on if they gain at least 0.5% there. Otherwise take them out.
 
 **2. Save what it learnt:**
 
@@ -130,12 +132,12 @@ Keep the car still for 3 seconds, wait for `is ready`, then hold LB. A race goes
 | Option | Default | What it does |
 |---|---|---|
 | `track`, `run_dir` | | A save to race on, or a mapped run to practise on. One of the two |
-| `practice` | `false` | Learn this course's speeds and points |
+| `practice` | `false` | Learn this course's speeds |
 | `time_trial` | `false` | `true`: no other car can exist |
 | `max_speed` | what practice proved | A lower limit, m/s |
 | `model` | the approved one | Which model folder |
 | `shadow` | `false` | `true`: it rides along and publishes only on `/neural_racer/shadow_drive` |
-| `corner_points` | `true` | `false`: practise corner speeds only |
+| `corner_points` | `false` | `true`: practise each corner's brake, turn-in and speed-up points too |
 | `camera` | `auto` | `false`: drive car 2 without its depth camera |
 | `imu` | `true` | `false`: drive without the IMUs |
 | `start` | `anywhere` | As in `race_launch.py` |
@@ -213,7 +215,31 @@ tools/neural_racer/slurm/fir_driver.sh finish          # best snapshot, all rule
 
 ## The proof run
 
-@@PROOF@@
+A small run in the cloud on 2026-12-25, to show that the training works before anyone spends cluster time on it: 12 million steps, 0.6% of one full seed, on four CPU cores. **It is not a model to race with.**
+
+- **It learns by itself.** The line follower was gone after 2.4 million steps. From there to the end it went from 1.62 to 2.01 m/s on average, over varied cars, floors, ramps and traffic, with about as many touches per metre.
+- **Five faults came out on the way,** and each would have cost cluster time. The worst wiped the last 3 seconds of history before every touch, so it learned from the wrong picture at the moments that matter most. A test now catches that one.
+
+Raced through the car's own code in the calibrated simulator, car 2, usual floor, three starts, flying laps in seconds:
+
+| Course | Neural Racer (small run) | Gap follow | Map racer |
+|---|---|---|---|
+| Race-day course, never seen in training | **9.71** | 9.95 | 9.93 |
+| 2026-10-30 | 15.99 | 15.53 | 14.35 |
+| 2026-11-06 a | 11.34 | 10.75 | 10.69 |
+| 2026-11-06 b, the tightest | touched in 3 of 3 | 7.61 | 8.24 |
+| Made-up course 2 | 6.04 | 6.13 | 5.88 |
+| Made-up course 4 | 23.20 | 19.12 | 18.53 |
+| Made-up course 7 | 10.96 | 10.49 | 10.38 |
+| Ramps, course 2 | **6.38** | 9.06 | 9.27 |
+| Ramps, course 4 | **23.92** | 25.21 | 24.81 |
+
+- **Other floors:** 27 of 27 starts finished on slick, grippy and sharp-gripping floors, also when told the grip 15% too high or low. It was 3 to 7% slower than the quicker of the other two.
+- **Other cars:** behind a car at 40% or 70% pace it never touched, and never passed either. Neither did gap follow. **Behind a parked car it touched in 5 of 9 starts** and never got past, where gap follow touched in none and passed in 5.
+- **Car 1:** it finished 10 of 12 starts, usually slower than the map racer. On car 1's own course it touched in both, as gap follow did.
+- **Still far from the limit:** on the race-day course the car model allows 7.1 s.
+
+Every one of these failures is a rule the full training has to pass before the model may drive.
 
 ## What the simulator gets wrong
 
