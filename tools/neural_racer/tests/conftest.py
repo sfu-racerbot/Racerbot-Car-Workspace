@@ -6,7 +6,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..', '..', '..'))
-for rel in ('tools/neural_racer', 'src/neural_racer', 'src/gap_follow', 'src/drive_intent'):
+for rel in ('tools/neural_racer', 'src/neural_racer', 'src/gap_follow', 'src/drive_intent', 'src/ramp_support'):
     p = os.path.join(ROOT, rel)
     if p not in sys.path:
         sys.path.insert(0, p)

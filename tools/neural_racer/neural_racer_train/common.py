@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
-for rel in ('src/neural_racer', 'src/gap_follow', 'src/drive_intent'):
+for rel in ('src/neural_racer', 'src/gap_follow', 'src/drive_intent', 'src/ramp_support'):
     p = str(REPO / rel)
     if p not in sys.path:
         sys.path.insert(0, p)
