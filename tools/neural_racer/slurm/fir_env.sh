@@ -6,6 +6,7 @@
 #   NR_PYTHON_MODULE  python module to load          (default python/3.11)
 #   NR_WHEELS         extra local wheel directory for packages the
 #                     wheelhouse lacks (built once on a login node, README)
+#   NR_NO_GPU=1       a CPU-only job: do not look for a GPU
 #   NR_SKIP_ENV=1     use whatever python is already active -- local dry runs
 #                     only, never on FIR
 
@@ -34,5 +35,6 @@ if [[ -n "${NR_WHEELS:-}" ]]; then
 fi
 pip install "${pip_args[@]}"
 
+if [[ "${NR_NO_GPU:-0}" == "1" ]]; then return 0; fi      # a CPU-only job
 python -c "import torch; assert torch.cuda.is_available(), 'no CUDA device visible'; \
 print('[nr-env] torch', torch.__version__, 'on', torch.cuda.get_device_name(0))"

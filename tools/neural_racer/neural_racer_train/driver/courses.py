@@ -29,7 +29,9 @@ TIGHTEST = 0.92                                 # 1/m; car 1's steering holds 0.
 COLUMNS = ('x', 'y', 'speed', 'curvature', 'left', 'right', 'slope', 'bank', 'go')       # go: planned acceleration / REFERENCE_GRIP
 FOLDED = tracks.TrackGenConfig(lap_min=14.0, lap_max=60.0, width_min=0.9, width_max=1.7, min_radius=0.92, max_obstacles=0,
                                min_free=0.85, max_extent=25.0)
-CLUB = ('car1_course_2026_10_26', 'course_2026_10_30_scans', 'car2_course_2026_11_06a_scans', 'car2_course_2026_11_06b_scans')
+LOOPS = tracks.TrackGenConfig(max_obstacles=0)
+# Car 1's own course and the race-day course are left out: each car then has one that the network never saw.
+CLUB = ('course_2026_10_30_scans', 'car2_course_2026_11_06a_scans', 'car2_course_2026_11_06b_scans')
 
 
 def _tree_outline(rng, nodes: int) -> np.ndarray:
@@ -135,13 +137,13 @@ def make(job):
     kind, key = job
     try:
         if kind == 'club':
-            if key in learn.heldout_real():
+            if key not in CLUB or key in learn.heldout_real():
                 raise ValueError(f'{key} is held out')
             raster = tracks.from_gym_map(learn.CLUB_MAP_DIR, key)
         else:
             if key >= learn.HELDOUT_SEED_BASE:
                 raise ValueError('held-out seed requested for training')
-            raster = tracks.rasterize(folded(key) if kind == 'folded' else tracks.generate(key))
+            raster = tracks.rasterize(folded(key) if kind == 'folded' else tracks.generate(key, LOOPS))
         line = racing_line(raster.spec)
         if kind != 'club' and np.abs(line[:, 3]).max() > TIGHTEST:
             return None                                              # car 1 could not steer it

@@ -38,8 +38,26 @@ from racerbot_car import venue  # noqa: E402
 
 DT = 0.025
 TRACKS = venue_compare.TRACKS
-UNSEEN = ('car2_course_2026_11_11',)            # race day: never in training (heldout.yaml)
+OWN = 'car1_course_2026_10_26'                  # the only club course car 1 can steer round
+TRACKS_FOR = {'rb1': (OWN,), 'rb2': TRACKS}     # prepare.py adds made-up courses to both
+UNSEEN = (OWN, 'car2_course_2026_11_11')        # never in training: car 1's own course, and race day
+TIGHTEST = {'rb1': 0.80, 'rb2': 1.05}           # 1/m a made-up course's line may turn at
 STEER_LIMIT = {'rb1': 0.33, 'rb2': 0.42}
+
+
+def tracks_in(settings) -> list:
+    """The courses prepare.py found a line for with this car; an older settings folder has the four club ones."""
+    path = Path(settings) / 'tracks.json'
+    return json.loads(path.read_text())['race'] if path.exists() else list(TRACKS)
+
+
+def unseen(track: str) -> bool:
+    return track in UNSEEN or track.startswith('made_')
+
+
+def _course(root: Path, track: str) -> str:
+    made = root / 'courses' / track
+    return str(made) if made.with_name(f'{track}_map.yaml').exists() else eval_gap.track_path(track)
 
 
 class Neural:
@@ -149,7 +167,7 @@ def drive(job: dict, weights=None, table=None, coach=None) -> dict:
     cal = tune_sim.floor(car, grip, sliding)
     with venue_compare.settings_of(root / 'floors' / job['floor']):
         today = floor.for_car(car)
-        plant = rv.make_plant(eval_gap.track_path(job['track']), n, job['seed'], calibration=cal, car_id=car, max_laps=laps + 1)
+        plant = rv.make_plant(_course(root, job['track']), n, job['seed'], calibration=cal, car_id=car, max_laps=laps + 1)
         rows = np.loadtxt(line_dir / 'raceline_profiled.csv', delimiter=',', skiprows=1)[:, :2]
         seg = np.hypot(*(np.roll(rows, -1, axis=0) - rows).T)
         length = seg.sum()
@@ -243,7 +261,8 @@ def main(argv=None) -> int:
     ap.add_argument('--settings', type=Path)
     ap.add_argument('--out', type=Path, required=True)
     ap.add_argument('--drivers', default='neural,gap follow,map racer')
-    ap.add_argument('--tracks', default=','.join(TRACKS))
+    ap.add_argument('--tracks', help='default: all that the settings have')
+    ap.add_argument('--car', default='rb2')
     ap.add_argument('--floors', default='low_sliding,usual_sliding,grippy_sliding')
     ap.add_argument('--scales', default='0.85,1.0,1.15')
     ap.add_argument('--seeds', type=int, default=2)
@@ -256,9 +275,10 @@ def main(argv=None) -> int:
     if a.table:
         print(table(a.out))
         return 0
-    jobs = [dict(settings=str(a.settings.resolve()), driver=d, track=t, floor=f, scale=float(k), seed=s, laps=a.laps,
+    names = a.tracks.split(',') if a.tracks else tracks_in(a.settings)
+    jobs = [dict(car=a.car, settings=str(a.settings.resolve()), driver=d, track=t, floor=f, scale=float(k), seed=s, laps=a.laps,
                  rival=a.rival, max_speed=a.max_speed, model=str(a.model.resolve()) if d == 'neural' else None)
-            for s in range(1, a.seeds + 1) for f in a.floors.split(',') for t in a.tracks.split(',') for k in a.scales.split(',')
+            for s in range(1, a.seeds + 1) for f in a.floors.split(',') for t in names for k in a.scales.split(',')
             for d in a.drivers.split(',')]
     a.out.parent.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(a.workers) as pool, open(a.out, 'a') as log:

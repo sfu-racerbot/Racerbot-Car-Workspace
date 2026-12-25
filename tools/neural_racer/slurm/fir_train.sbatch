@@ -15,6 +15,7 @@
 #   NR_RUNS_ROOT     where runs live                  (default: $SCRATCH/neural_racer/runs)
 #   NR_TRACKGEN_WORKERS  track generators the trainer starts (default: 3)
 #   NR_EVAL_WORKERS  CPU referee workers, 0 = none    (default: the cores left)
+#   NR_EVAL_MODULE   what they run                    (default: eval_worker; the self-driving net: driver_eval)
 #
 # Trainer contract (milestones M1-M6 implement it):
 #   --run-dir DIR --archive DIR --role NAME --cpu-workers N --resume
@@ -98,9 +99,10 @@ EVAL_PID=""
 if [[ "${STAGE}" == "benchmark" ]]; then
     EVAL_WORKERS=0   # a benchmark measures the trainer alone
 fi
-if (( EVAL_WORKERS > 0 )) && [[ -f "${NR_REPO}/tools/neural_racer/neural_racer_train/eval_worker.py" ]]; then
+EVAL_MODULE="${NR_EVAL_MODULE:-eval_worker}"
+if (( EVAL_WORKERS > 0 )) && [[ -f "${NR_REPO}/tools/neural_racer/neural_racer_train/${EVAL_MODULE}.py" ]]; then
     OMP_NUM_THREADS=1 NUMBA_NUM_THREADS=1 nice -n 10 \
-        python -u -m neural_racer_train.eval_worker \
+        python -u -m "neural_racer_train.${EVAL_MODULE}" \
             --archive "${ARCHIVE_DIR}" --workers "${EVAL_WORKERS}" \
             > "${RUN_DIR}/eval_${JOB}.log" 2>&1 &
     EVAL_PID=$!

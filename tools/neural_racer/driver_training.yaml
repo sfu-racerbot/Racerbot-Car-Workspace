@@ -1,0 +1,45 @@
+# The full training of the Neural Racer that drives by itself. Nothing trains until signed_off_by names a person.
+#
+#   python -m neural_racer_train.driver_train --setup tools/neural_racer/driver_training.yaml --check
+#
+# Guide, with what each number is for: docs/neural-racer-driver.md
+
+cars: [rb1, rb2]                  # one network for both; every run draws one, around that car's own measured model
+seeds: [0, 1, 2]                  # trained apart, and the best on courses it never saw is kept
+
+courses:                          # the race-day course is held out and refused here (heldout.yaml)
+  folded: 3000                    # tight, folded ones like the club's
+  loops: 500                      # larger, open ones
+  club: true                      # car 2's three scanned club courses that are not held out
+
+world:
+  beams: 180                      # LiDAR beams cast: one for each bin the network reads
+  seconds: 40.0
+  laps: 3.0
+  v_cap: [1.0, 7.0]               # m/s, drawn per run, so that it can drive at every step of the speed ladder
+  time_trial: 0.35                # share of runs alone, told that no other car can exist
+  seats:                          # who drives each other car, in runs that are not alone
+    nobody: 0.25
+    parked: 0.08
+    steady: 0.20                  # the line follower, 35 to 110% of its pace, off the line by up to 70% of the room
+    weave: 0.07
+    stopper: 0.05                 # stops dead now and then
+    past: 0.35                    # an older copy of the network itself
+
+train:
+  cars: 4                         # on the track at once
+  envs: 6144                      # replaced by what fir_driver.sh benchmark finds
+  horizon: 32
+  batch: 24576
+  epochs: 3
+  steps: 2.0e+9                   # learner ticks per seed: 580 days of driving
+  follow_share: 0.02              # of the steps copying the line follower, which fades to nothing within them
+  gamma: 0.995
+  entropy: 0.001
+  past_selves: 6
+  past_every: 1.0e+8
+  archive_every: 1.0e+8           # steps between the snapshots that are raced while it trains
+
+ramps: false                      # true is refused until the simulator has slopes (its own task)
+
+signed_off_by: null               # a person's name. No script and no AI fills this in

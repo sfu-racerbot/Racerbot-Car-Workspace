@@ -25,6 +25,7 @@ from torch import nn
 from neural_racer_train.driver import courses, net, world
 
 RESUBMIT = 85
+HELPER_PACE = 0.65                          # of the planned speed: what both cars' followers hold without touching
 
 
 @dataclass(frozen=True)
@@ -37,14 +38,15 @@ class TrainConfig:
     epochs: int = 3
     batch: int = 1024
     lr: float = 3e-4
-    lr_least: float = 1e-5                      # in the race stage the rate follows how far each update moves the driver
+    lr_least: float = 3e-5                      # in the race stage the rate follows how far each update moves the driver
     gamma: float = 0.99
     lam: float = 0.95
     clip: float = 0.2
     entropy: float = 0.002
-    target_kl: float = 0.012
+    target_kl: float = 0.02
     cars_loss: float = 0.05
-    self_play: float = 0.0                      # share of other cars driven by the network itself, in the race stage
+    past_selves: int = 0                        # older copies of the network kept as opponents (world seats PAST), race stage
+    past_every: float = 2e7                     # steps between copies
     seed: int = 0
     save_every_s: float = 600.0
 
@@ -90,6 +92,7 @@ class Trainer:
         self.scale = torch.ones((), device=device)                      # a running size for the returns
         self.obs = None
         self.stats = {}
+        self.past, self.past_at = [], 0
 
     @property
     def follow_steps(self):
@@ -106,7 +109,8 @@ class Trainer:
         share = self.follower_share
         keep = {k: [] for k in ('raw', 'logp', 'value', 'reward', 'terminal', 'end', 'priv', 'teach', 'cars', 'next')}
         blocks = []
-        totals = {k: 0.0 for k in ('progress', 'wall', 'car', 'passed', 'done', 'end', 'speed', 'reward')}
+        totals = {k: torch.zeros((), device=self.device) for k in ('progress', 'wall', 'car', 'passed', 'done', 'end', 'speed', 'reward')}
+        self._remember()
         for _ in range(T):
             obs = w.observe() if self.obs is None else self.obs
             mine = {k: v[:, 0] for k, v in obs.items()}
@@ -117,15 +121,10 @@ class Trainer:
                 value = self.critic(priv)
                 lim, cap = w.steer_limit, w.v_cap
                 command = w.others_drive()
-                lead = w.follow_line(torch.full((w.E, w.C), 0.85, device=self.device), torch.zeros(w.E, w.C, device=self.device))[:, 0]
+                lead = w.follow_line(torch.full((w.E, w.C), HELPER_PACE, device=self.device), torch.zeros(w.E, w.C, device=self.device))[:, 0]
                 own = net.squash(raw, lim, cap)
-                command[:, 0] = share * lead + (1 - share) * own
-                if cfg.self_play > 0 and w.C > 1 and share == 0.0:
-                    for k in range(1, w.C):
-                        play = (w.trait[:, k, 2] < cfg.self_play) & (w.driver[:, k] == world.STEADY)
-                        if play.any():
-                            theirs = self.actor({n: v[:, k] for n, v in obs.items()})[0]
-                            command[:, k] = torch.where(play.unsqueeze(-1), net.squash(theirs, lim, cap), command[:, k])
+                command[:, 0] = share * lead + (1 - share) * own if share > 0.0 else own
+                self._past_drive(obs, command)
             keep['teach'].append(target_raw(lead, lim, cap))
             keep['cars'].append(cars_target(w, 3))
             out = w.step(command)
@@ -139,8 +138,9 @@ class Trainer:
                          ('next', after)):
                 keep[k].append(v)
             for k in totals:
-                totals[k] += float(out[k].float().sum()) if k in out else 0.0
+                totals[k] += out[k].float().sum()
         self.step += T * w.E
+        totals = {k: float(v) for k, v in totals.items()}               # one wait for the GPU per rollout, not per tick
         data = {k: torch.stack(v) for k, v in keep.items()}
         data['obs'] = {k: torch.cat([b[k] for b in blocks]) for k in blocks[0]}
         n = T * w.E
@@ -149,6 +149,23 @@ class Trainer:
                       'car': totals['car'] / max(totals['end'], 1), 'passes': totals['passed'],
                       'm_per_crash': totals['progress'] / max(totals['wall'] + totals['car'], 1)}
         return data
+
+    def _remember(self):
+        """Keep a frozen copy of the driver now and then, to race against."""
+        cfg = self.cfg
+        if cfg.past_selves and self.follower_share == 0.0 and (not self.past or self.step - self.past_at >= cfg.past_every):
+            self.past = (self.past + [{k: v.detach().clone() for k, v in self.actor.state_dict().items()}])[-cfg.past_selves:]
+            self.past_at = self.step
+
+    def _past_drive(self, obs, command):
+        """Fill in the commands of the seats an older copy drives. Until there is one, the line follower keeps them."""
+        w = self.w
+        for j, state in enumerate(self.past):
+            mine = (w.driver == world.PAST) & ((w.trait[..., 0] * len(self.past)).long() == j)
+            env, seat = mine.nonzero(as_tuple=True)
+            if len(env):
+                raw = torch.func.functional_call(self.actor, state, ({k: v[env, seat] for k, v in obs.items()},))[0]
+                command[env, seat] = net.squash(raw, w.steer_limit[env], w.v_cap[env])
 
     def update(self, data):
         cfg = self.cfg
@@ -212,7 +229,7 @@ class Trainer:
                     break
             if stop:
                 break
-        self.stats.update({k: v / count for k, v in sums.items()}, lr=self.lr, std=[round(x, 3) for x in torch.exp(self.actor.log_std).tolist()])
+        self.stats.update({k: v / count for k, v in sums.items()}, lr_e6=round(1e6 * self.lr, 1), std=[round(x, 3) for x in torch.exp(self.actor.log_std).tolist()])
 
     # --- saving -----------------------------------------------------------------------------------------------------------
 
@@ -227,7 +244,7 @@ class Trainer:
                 'dicts': {k: getattr(w, k) for k in ('grip', 'have', 'fails_at')},
                 'lines': {k: {n: v for n, v in vars(getattr(w, k)).items() if n != 'device'}
                           for k in ('steer_line', 'speed_line', 'imu_line')},
-                'cfg': asdict(self.cfg), 'world': asdict(w.cfg)}
+                'past': self.past, 'past_at': self.past_at, 'cfg': asdict(self.cfg), 'world': asdict(w.cfg)}
 
     def restore(self, s):
         if {**s['cfg'], 'save_every_s': 0} != {**asdict(self.cfg), 'save_every_s': 0} or s['world'] != asdict(self.w.cfg):
@@ -239,6 +256,7 @@ class Trainer:
         torch.set_rng_state(s['rng'].cpu())
         if s['cuda'] is not None and torch.cuda.is_available():
             torch.cuda.set_rng_state_all([r.cpu() for r in s['cuda']])
+        self.past, self.past_at = s['past'], s['past_at']
         self.w.gen.set_state(s['gen'].cpu())
         for k, v in s['sim'].items():
             setattr(self.w, k, v.to(self.device))
@@ -255,6 +273,52 @@ def save_atomic(obj, path: Path):
     tmp = path.with_suffix('.tmp')
     torch.save(obj, tmp)
     tmp.replace(path)
+
+
+def train(cfg: TrainConfig, wcfg: world.WorldConfig, library, run_dir: Path, *, device='cpu', resume=False, minutes=math.inf,
+          archive: Path | None = None, archive_every: float = 1e8, reward=world.Reward(), log=print) -> int:
+    """Train until the steps are done (0) or it is told to stop (85). Never both writes DONE and leaves work."""
+    run_dir.mkdir(parents=True, exist_ok=True)
+    trainer = Trainer(cfg, wcfg, library, device, reward)
+    last = run_dir / 'last.pt'
+    if resume and last.exists():
+        trainer.restore(torch.load(last, map_location=device, weights_only=False))
+        log(f'resumed at step {trainer.step}')
+    stop = []
+    for sig in (signal.SIGUSR1, signal.SIGTERM):
+        signal.signal(sig, lambda *_: stop.append(1))
+    start = saved = time.time()
+    first = trainer.step
+
+    def snapshot(path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        save_atomic({'actor': trainer.actor.state_dict(), 'step': trainer.step, 'cfg': asdict(cfg), 'world': asdict(wcfg)}, path)
+
+    with open(run_dir / 'log.jsonl', 'a') as rows:
+        while trainer.step < cfg.steps:
+            before = trainer.step
+            trainer.update(trainer.rollout())
+            now = time.time()
+            row = {'step': trainer.step, 'per_s': round((trainer.step - first) / (now - start)),
+                   **{k: round(v, 4) if isinstance(v, float) else v for k, v in trainer.stats.items()}}
+            if not all(math.isfinite(v) for v in row.values() if isinstance(v, float)):
+                raise SystemExit(f'training broke at step {trainer.step}: {row}')
+            rows.write(json.dumps(row) + '\n')
+            rows.flush()
+            if archive is not None and before // archive_every != trainer.step // archive_every:
+                snapshot(archive / f'{trainer.step:012d}.pt')
+            over = bool(stop) or now - start > 60 * minutes
+            if over or now - saved > cfg.save_every_s or trainer.step >= cfg.steps:
+                save_atomic(trainer.state(), last)
+                saved = time.time()
+            if over and trainer.step < cfg.steps:
+                log(f'saved at step {trainer.step}; run again with --resume')
+                return RESUBMIT
+    snapshot(run_dir / 'final.pt')
+    if archive is not None:
+        snapshot(archive / f'{trainer.step:012d}.pt')
+    (run_dir / 'DONE').write_text(f'{trainer.step}\n')
+    return 0
 
 
 def main(argv=None) -> int:
@@ -275,39 +339,8 @@ def main(argv=None) -> int:
         torch.set_num_threads(a.threads)
     cfg = TrainConfig(**{k: getattr(a, k) for k in asdict(TrainConfig())})
     wcfg = world.WorldConfig(cars=tuple(a.car or ('rb1', 'rb2')), beams=a.beams, v_cap=(1.0, a.v_cap_max),
-                             sensing=cfg.cars if cfg.self_play > 0 else 1)
-    a.run_dir.mkdir(parents=True, exist_ok=True)
-    trainer = Trainer(cfg, wcfg, courses.load(a.courses), a.device)
-    last = a.run_dir / 'last.pt'
-    if a.resume and last.exists():
-        trainer.restore(torch.load(last, map_location=a.device, weights_only=False))
-        print(f'resumed at step {trainer.step}', flush=True)
-    stop = []
-    for sig in (signal.SIGUSR1, signal.SIGTERM):
-        signal.signal(sig, lambda *_: stop.append(1))
-    start = saved = time.time()
-    first = trainer.step
-    log = open(a.run_dir / 'log.jsonl', 'a')
-    while trainer.step < cfg.steps:
-        trainer.update(trainer.rollout())
-        now = time.time()
-        row = {'step': trainer.step, 'per_s': round((trainer.step - first) / (now - start)),
-               **{k: round(v, 4) if isinstance(v, float) else v for k, v in trainer.stats.items()}}
-        if not all(math.isfinite(v) for v in row.values() if isinstance(v, float)):
-            raise SystemExit(f'training broke at step {trainer.step}: {row}')
-        log.write(json.dumps(row) + '\n')
-        log.flush()
-        over = bool(stop) or now - start > 60 * a.minutes
-        if over or now - saved > cfg.save_every_s or trainer.step >= cfg.steps:
-            save_atomic(trainer.state(), last)
-            saved = time.time()
-        if over and trainer.step < cfg.steps:
-            print(f'saved at step {trainer.step}; run again with --resume', flush=True)
-            return RESUBMIT
-    save_atomic({'actor': trainer.actor.state_dict(), 'step': trainer.step, 'cfg': asdict(cfg), 'world': asdict(wcfg)},
-                a.run_dir / 'final.pt')
-    (a.run_dir / 'DONE').write_text(f'{trainer.step}\n')
-    return 0
+                             sensing=cfg.cars if cfg.past_selves else 1)
+    return train(cfg, wcfg, courses.load(a.courses), a.run_dir, device=a.device, resume=a.resume, minutes=a.minutes)
 
 
 if __name__ == '__main__':

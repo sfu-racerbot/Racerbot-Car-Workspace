@@ -49,10 +49,11 @@ def main(argv=None) -> int:
     ap.add_argument('--settings', type=Path, required=True)
     ap.add_argument('--floor', default='usual_sliding')
     ap.add_argument('--scale', type=float, default=1.0)
-    ap.add_argument('--tracks', default=','.join(race.TRACKS))
+    ap.add_argument('--car', default='rb2')
+    ap.add_argument('--tracks', help='default: all that the settings have')
     a = ap.parse_args(argv)
-    for t in a.tracks.split(','):
-        print(json.dumps(lap(a.settings, t, a.floor, scale=a.scale)), flush=True)
+    for t in (a.tracks.split(',') if a.tracks else race.tracks_in(a.settings)):
+        print(json.dumps(lap(a.settings, t, a.floor, a.car, scale=a.scale)), flush=True)
     return 0
 
 

@@ -28,7 +28,7 @@ from neural_racer_train.track_pool import TrackPool
 SUBSTEPS = int(round(CONTROL_DT / INTEGRATOR_DT))
 MAX_DELAY = 8                                   # ticks a delay line can hold
 STEER_LIMIT = {'rb1': 0.33, 'rb2': 0.42}        # rad, the cars' own max_steering_angle (gap_follow.yaml per car)
-NOBODY, POLICY, PARKED, STEADY, WEAVE, STOPPER = range(6)            # who drives a seat
+NOBODY, POLICY, PARKED, STEADY, WEAVE, STOPPER, PAST = range(7)      # who drives a seat; PAST is an older copy of the network
 
 # Spreads round each car's own fit. Wider than the older 'floors' profile wherever the replays or the venue tuner found the
 # simulator wrong, so that the real car falls inside: docs/neural-racer-driver.md, "What the simulator gets wrong".
@@ -40,6 +40,8 @@ RANDOMIZATION = {
     'speed_loop_accel_gain': ('rel', 0.40), 'speed_loop_accel_max': ('rel', 0.25),
     'speed_loop_brake_gain': ('rel', 0.35), 'speed_loop_brake_max': ('range', (2.0, 4.5)),
     'speed_loop_brake_deadband': ('range', (0.0, 0.4)),
+    # Car 1's model spends all of its cornering grip on braking, car 2's fit almost none. Neither is certain.
+    'longitudinal_grip_coupling': ('range', (0.1, 1.0)),
     'steer_delay_ticks': ('tick_jitter', 2), 'speed_delay_ticks': ('tick_jitter', 2),
     'lidar_noise_std': ('range', (0.005, 0.03)), 'lidar_dropout_rate': ('range', (0.0, 0.03)),
     'imu_accel_noise': ('range', (0.1, 1.5)), 'imu_gyro_noise': ('range', (0.003, 0.05)),
@@ -521,6 +523,7 @@ class World:
                                            -1).clamp(-3, 3) * self.active[:, k:k + 1]
         return torch.cat([line.flatten(1), me, others.flatten(1)], -1)
 
+    PULL = 0.8                                  # rad per m off the line
     LOOK = (0.35, 0.15)                         # m, and m per m/s, the line follower aims ahead
 
     # --- drivers that are not the network ------------------------------------------------------------------------------
@@ -541,12 +544,23 @@ class World:
         tx, ty = near[..., 0] - off * torch.sin(h) - x, near[..., 1] + off * torch.cos(h) - y
         lx, ly = torch.cos(yaw) * tx + torch.sin(yaw) * ty, -torch.sin(yaw) * tx + torch.cos(yaw) * ty
         steer = torch.atan(self.p.command_wheelbase.view(-1, 1) * 2 * ly / (lx * lx + ly * ly).clamp(min=0.04))
+        # Pure pursuit alone runs a hand's width wide in a long bend: pull back towards the line as well.
+        now, along = self._line_at(here.unsqueeze(-1), self.slot).squeeze(2), self._heading_at(here, self.slot)
+        wide = -(x - now[..., 0]) * torch.sin(along) + (y - now[..., 1]) * torch.cos(along) - off
+        steer = steer - (self.PULL * wide).clamp(-0.15, 0.15)
         when = torch.tensor([0.1, 0.2, 0.3, 0.4, 0.5], device=self.device) + self.p.speed_delay_ticks.view(-1, 1, 1) * CONTROL_DT
         soon = self._line_at(self.s.unsqueeze(-1) + v.unsqueeze(-1) * when, self.slot)[..., 2].amin(-1)
         grip = torch.minimum(self._floor(self.s + v * 0.4), self._floor()) * 0.8
         lim = self.steer_limit.view(-1, 1)
-        speed = torch.minimum(soon * torch.sqrt(grip / courses.REFERENCE_GRIP), self.v_cap.view(-1, 1))
-        return torch.stack([steer.clamp(-lim, lim), speed * pace], -1)
+        speed = torch.minimum(soon * torch.sqrt(grip / courses.REFERENCE_GRIP), self.v_cap.view(-1, 1)) * pace
+        speed = speed * (0.95 * lim / steer.abs().clamp(min=1e-3)).clamp(0.4, 1.0) ** 2             # out of steering: slow down
+        # Tyres that are cornering have that much less left for speeding up and braking.
+        one = lambda v: v.view(-1, 1)                                                       # noqa: E731
+        cornering = v * v * torch.tan(steer.clamp(-lim, lim)).abs() / one(self.p.wheelbase)
+        left = torch.sqrt((self._floor() ** 2 * 0.8 - cornering ** 2).clamp(min=0.25)) / one(self.p.longitudinal_grip_coupling).clamp(min=0.2)
+        speed = torch.minimum(speed, v + left / one(self.p.speed_loop_accel_gain) + 0.05)
+        speed = torch.maximum(speed, v - left / one(self.p.speed_loop_brake_gain) - 0.05) * (speed > 0.05)
+        return torch.stack([steer.clamp(-lim, lim), speed], -1)
 
     def others_drive(self):
         """(E, C, 2) for every seat the network does not drive."""
