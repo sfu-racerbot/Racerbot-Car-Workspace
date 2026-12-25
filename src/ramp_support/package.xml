@@ -3,11 +3,16 @@
 <package format="3">
   <name>ramp_support</name>
   <version>0.1.0</version>
-  <description>Ramps: their geometry, shared by the simulators, the course map and the drivers</description>
+  <description>Ramps: their geometry, and the node that lets the drivers handle them</description>
   <maintainer email="bryanmaubc@gmail.com">SFU Racerbot</maintainer>
   <license>MIT</license>
 
-  <!-- The math has no rclpy import, so it runs and tests without ROS (as drive_intent). -->
+  <!-- Only ramp_node.py imports rclpy, so the math runs and tests without ROS (as drive_intent). -->
+  <depend>rclpy</depend>
+  <depend>sensor_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <exec_depend>racerbot_car</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
 
