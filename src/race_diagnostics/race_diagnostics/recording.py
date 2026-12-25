@@ -12,10 +12,10 @@ record_run.py (docs/run-diagnostics.md#automatic-recording says why). No rclpy.
 # that could not be answered about the 2026-07-27 collision.
 #
 # /parameter_events is every parameter change on every node, whoever made
-# it: the web dashboard's live tuning, Lichtblick through foxglove_bridge,
-# or `ros2 param set` in a terminal. Without it a bag can show the car
-# driving differently halfway through a run with no record of why. It is a
-# few small messages per change, so it costs nothing next to /scan.
+# it: the web dashboard's live tuning or `ros2 param set` in a terminal.
+# Without it a bag can show the car driving differently halfway through a
+# run with no record of why. It is a few small messages per change, so it
+# costs nothing next to /scan.
 DEFAULT_TOPICS = [
     '/scan', '/odom', '/slam_pose', '/drive', '/ackermann_cmd',
     '/teleop', '/tf', '/tf_static', '/map', '/joy',

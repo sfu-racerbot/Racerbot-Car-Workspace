@@ -6,9 +6,8 @@ with `ast` rather than imported, so this runs without ROS like the rest of this
 package's tests.
 
 The requirement (docs/run-diagnostics.md, "Why a rosbag"): parameter
-changes -- from the web dashboard's live tuning, from Lichtblick through
-foxglove_bridge, or from a terminal -- must land in each run's bag, and
-they all travel on /parameter_events.
+changes -- from the web dashboard's live tuning or from a terminal -- must
+land in each run's bag, and they all travel on /parameter_events.
 
     python3 -m pytest src/race_diagnostics/test/test_record_run_topics.py -v
 """
