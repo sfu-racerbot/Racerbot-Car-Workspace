@@ -37,12 +37,12 @@ class TrainConfig:
     epochs: int = 3
     batch: int = 1024
     lr: float = 3e-4
-    lr_end: float = 5e-5
+    lr_least: float = 1e-5                      # in the race stage the rate follows how far each update moves the driver
     gamma: float = 0.99
     lam: float = 0.95
     clip: float = 0.2
     entropy: float = 0.002
-    target_kl: float = 0.03
+    target_kl: float = 0.012
     cars_loss: float = 0.05
     self_play: float = 0.0                      # share of other cars driven by the network itself, in the race stage
     seed: int = 0
@@ -86,7 +86,7 @@ class Trainer:
         self.w = world.World(cfg.envs, cfg.cars, library, wcfg, device, cfg.seed + 1, reward)
         self.actor, self.critic = net.DriverNet().to(device), net.Critic(self.w.PRIVILEGED).to(device)
         self.opt = torch.optim.Adam([*self.actor.parameters(), *self.critic.parameters()], lr=cfg.lr, eps=1e-5)
-        self.step = 0
+        self.step, self.lr = 0, cfg.lr / 3
         self.scale = torch.ones((), device=device)                      # a running size for the returns
         self.obs = None
         self.stats = {}
@@ -166,9 +166,8 @@ class Trainer:
             adv = ((adv - adv.mean()) / (adv.std() + 1e-6)).flatten()
         flat = {k: data[k].flatten(0, 1) for k in ('raw', 'logp', 'priv', 'teach', 'cars')}
         follow = self.step <= self.follow_steps
-        done = min(self.step / cfg.steps, 1.0)
         for group in self.opt.param_groups:
-            group['lr'] = cfg.lr if follow else cfg.lr_end + (cfg.lr - cfg.lr_end) * 0.5 * (1 + math.cos(math.pi * done))
+            group['lr'] = cfg.lr if follow else self.lr
         n, stop = len(ret), False
         sums = {k: 0.0 for k in ('copy', 'policy', 'value', 'kl', 'cars')}
         count = 0
@@ -192,14 +191,20 @@ class Trainer:
                     kl = float(((ratio - 1) - torch.log(ratio)).mean())
                     sums['policy'] += float(ploss)
                     sums['kl'] += kl
-                    stop = kl > cfg.target_kl
+                    stop = kl > 4 * cfg.target_kl
+                    if kl > 2 * cfg.target_kl:
+                        self.lr = max(self.lr / 1.3, cfg.lr_least)
+                    elif kl < 0.5 * cfg.target_kl:
+                        self.lr = min(self.lr * 1.05, cfg.lr)
+                    for group in self.opt.param_groups:
+                        group['lr'] = self.lr
                 self.opt.zero_grad(set_to_none=True)
                 loss.backward()
                 nn.utils.clip_grad_norm_(self.actor.parameters(), 0.5)
                 nn.utils.clip_grad_norm_(self.critic.parameters(), 1.0)
                 self.opt.step()
                 with torch.no_grad():
-                    self.actor.log_std.clamp_(-2.5, -0.5)
+                    self.actor.log_std.clamp_(-3.0, -1.0)
                 sums['value'] += float(vloss)
                 sums['cars'] += float(closs)
                 count += 1
@@ -207,7 +212,7 @@ class Trainer:
                     break
             if stop:
                 break
-        self.stats.update({k: v / count for k, v in sums.items()}, std=[round(x, 3) for x in torch.exp(self.actor.log_std).tolist()])
+        self.stats.update({k: v / count for k, v in sums.items()}, lr=self.lr, std=[round(x, 3) for x in torch.exp(self.actor.log_std).tolist()])
 
     # --- saving -----------------------------------------------------------------------------------------------------------
 
@@ -215,7 +220,7 @@ class Trainer:
         w = self.w
         sim = {k: v for k, v in vars(w).items() if isinstance(v, torch.Tensor) and k not in ('lines', 'length', 'heading', 'angles',
                                                                                             'map_angles', 'limits')}
-        return {'step': self.step, 'scale': self.scale, 'actor': self.actor.state_dict(), 'critic': self.critic.state_dict(),
+        return {'step': self.step, 'lr': self.lr, 'scale': self.scale, 'actor': self.actor.state_dict(), 'critic': self.critic.state_dict(),
                 'opt': self.opt.state_dict(), 'rng': torch.get_rng_state(), 'gen': w.gen.get_state(), 'sim': sim,
                 'cuda': torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
                 'params': {k: v for k, v in vars(w.p).items() if isinstance(v, torch.Tensor)},
@@ -227,7 +232,7 @@ class Trainer:
     def restore(self, s):
         if {**s['cfg'], 'save_every_s': 0} != {**asdict(self.cfg), 'save_every_s': 0} or s['world'] != asdict(self.w.cfg):
             raise SystemExit('the checkpoint was made with other settings; start a new run directory')
-        self.step, self.scale = s['step'], s['scale'].to(self.device)
+        self.step, self.lr, self.scale = s['step'], s['lr'], s['scale'].to(self.device)
         self.actor.load_state_dict(s['actor'])
         self.critic.load_state_dict(s['critic'])
         self.opt.load_state_dict(s['opt'])

@@ -5,7 +5,11 @@ longer stop for what the LiDAR sees on every path it could still take. What it d
 
     1. stop on a broken scan or a broken network output
     2. hold the steering to the limit, the speed to the cap and the steering to the servo's own rate
-    3. cap the speed at one the car can stop from, before whatever is on its path (gap_follow's own formulas)
+    3. cap the speed at one the car can stop from, before whatever is on its path (gap_follow's own formulas). Its
+       paths are the arcs it could steer now and, when it knows where it is, the racing line ahead: on a fast bend
+       every fixed arc ends in a wall that the car is about to turn away from, and braking for that wall is what kept
+       the older safety layer slow. The racing line counts only while the LiDAR sees it clear for the car's whole body,
+       and only up to a speed from which every corner on it can still be made.
     4. cap the speed for the bend it is steering, at the grip measured for this floor
 """
 import math
@@ -29,12 +33,15 @@ class GuardConfig:
     reserve: float = 0.10                       # m still free after stopping
     brake: float = 3.0                          # m/s^2, never above what this floor was measured to give
     brake_delay: float = 0.25                   # s
-    look: float = 6.0                           # m; must cover a stop from max_speed
+    look: float = 10.0                          # m; must cover a stop from max_speed
     reach: float = 0.25                         # rad of further steering credited, if the car could hold it
     max_lateral_accel: float = 2.5              # m/s^2, from the venue file, or the car's own
     creep_speed: float = 0.4                    # m/s away from a wall alongside, when the body itself is free
     creep_length: float = 0.5
     max_invalid: float = 0.5                    # share of beams that may be missing
+    rear: float = 0.13                          # m of body behind the rear axle
+    join: float = 1.0                           # m over which the car comes back onto the racing line
+    max_off_line: float = 0.6                   # m from the line beyond which it is not the car's path
 
     def problem(self) -> str | None:
         """Why this guard must not be used, or None."""
@@ -58,8 +65,43 @@ class Verdict:
     free: float = math.inf                      # m free along the path
 
 
-def check(cfg: GuardConfig, steering, speed, prev_steering, measured_speed, ranges, valid, angles, dt) -> Verdict:
-    """`ranges` in metres with `valid` flags, at `angles` from straight ahead (every beam, not the network's bins)."""
+def line_speed(cfg: GuardConfig, line, measured_speed, ranges, valid, angles, braking: bool = False) -> tuple[float, float]:
+    """(fastest speed at which the racing line is still open to the car, m of it that is clear); (0, 0) when it is not.
+
+    line: (N, 3) x, y (car's frame) and curvature, evenly spaced, the first point the closest one to the car.
+    braking: the last command was already well under the measured speed, so the brakes have been told and need no delay.
+    """
+    line = np.asarray(line, dtype=np.float64)
+    off = line[0, :2]
+    start = math.atan2(line[1, 1] - line[0, 1], line[1, 0] - line[0, 0])
+    if math.hypot(*off) > cfg.max_off_line or abs(start) > 0.7:
+        return 0.0, 0.0
+    step = np.hypot(*np.diff(line[:, :2], axis=0).T)
+    s = np.concatenate([[0.0], np.cumsum(step)])
+    path = line[:, :2] - off * np.exp(-s / cfg.join)[:, None]            # from where the car is, back onto the line
+    d = np.gradient(path, axis=0)
+    c, sn = d[:, 0] / np.hypot(*d.T), d[:, 1] / np.hypot(*d.T)
+    use = valid.astype(bool) & (ranges < s[-1] + 1.0)
+    px, py = cfg.laser_x + ranges[use] * np.cos(angles[use]), ranges[use] * np.sin(angles[use])
+    dx, dy = px[None] - path[:, :1], py[None] - path[:, 1:]
+    along, across = c[:, None] * dx + sn[:, None] * dy, np.abs(-sn[:, None] * dx + c[:, None] * dy)
+    inside = (across < cfg.half_width) & (along > -cfg.rear) & (along < cfg.car_length - cfg.rear)
+    hit = np.flatnonzero(inside.sum(axis=1) >= 2)                        # one beam alone is a speck, not a thing
+    free = s[-1] if len(hit) == 0 else s[max(hit[0] - 1, 0)]
+    late = 0.0 if braking else measured_speed * cfg.brake_delay
+    # Every corner on the line must still be makeable: its own limit on this floor, plus what braking until there takes off.
+    corners = np.sqrt(cfg.max_lateral_accel / np.maximum(np.abs(line[:, 2]), 1e-3)
+                      + 2.0 * cfg.brake * np.maximum(s - late, 0.0)).min()
+    if len(hit) == 0:                                                    # beyond the end of the line: must be able to stop
+        return float(min(corners, math.sqrt(2.0 * cfg.brake * free))), float(free)
+    return float(min(corners, gap_logic.braking_speed_limit(free, cfg.reserve, cfg.brake, cfg.max_speed, cfg.brake_delay))), float(free)
+
+
+def check(cfg: GuardConfig, steering, speed, prev_steering, measured_speed, ranges, valid, angles, dt, line=None, prev_speed=math.inf) -> Verdict:
+    """`ranges` in metres with `valid` flags, at `angles` from straight ahead (every beam, not the network's bins).
+
+    line: the racing line as line_speed takes it, only while localization is trusted; None without a map.
+    """
     if valid.mean() < 1.0 - cfg.max_invalid:
         return Verdict(0.0, 0.0, 'too many LiDAR beams missing')
     if not all(math.isfinite(v) for v in (steering, speed, prev_steering, measured_speed, dt)) or dt < 0.0:
@@ -80,6 +122,10 @@ def check(cfg: GuardConfig, steering, speed, prev_steering, measured_speed, rang
     # escape_arc_clearance charges the distance driven before a tighter arc is reached, so it can go below zero.
     caps['brake'] = gap_logic.braking_speed_limit(max(free, 0.0) if math.isfinite(free) else free, cfg.reserve, cfg.brake,
                                                   cfg.max_speed, cfg.brake_delay)
+    if line is not None and caps['brake'] < min(caps['network'], caps['cap']):
+        fast, along = line_speed(cfg, line, max(measured_speed, 0.0), r, v, a, prev_speed < measured_speed - 0.3)
+        if fast > caps['brake']:
+            caps['brake'], free = fast, along
     if caps['brake'] <= 0.0 and cfg.creep_speed > 0.0:
         body = [gap_logic.body_arc_free_distance(r, v, a, math.tan(s) / cfg.wheelbase, cfg.half_width, cfg.car_length,
                                                  cfg.wheelbase, cfg.laser_x, 0.0, max_length=cfg.creep_length) for s in arcs]

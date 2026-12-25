@@ -28,7 +28,7 @@ class DriverNet(nn.Module):
         seen = 128 + 64 + 64 + 64 + 32
         self.fuse = nn.ModuleDict({'ln': nn.LayerNorm(seen), 'fc0': nn.Linear(seen + 48 + 32, 256), 'fc1': nn.Linear(256, 128)})
         self.head = nn.ModuleDict({'act': nn.Linear(128, 2), 'cars': nn.Linear(128, 3 * inputs.CAR_SLOTS)})
-        self.log_std = nn.Parameter(torch.tensor([-0.7, -0.7]))      # training only; never exported
+        self.log_std = nn.Parameter(torch.tensor([-1.8, -1.4]))      # training only; never exported
         with torch.no_grad():
             self.head['act'].weight *= 0.01
             self.head['act'].bias.copy_(torch.tensor([0.0, -0.5]))

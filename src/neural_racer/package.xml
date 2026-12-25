@@ -16,6 +16,9 @@
   <depend>std_msgs</depend>
   <depend>drive_intent</depend>
   <depend>gap_follow</depend>
+  <depend>vesc_msgs</depend>
+  <exec_depend>pure_pursuit</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
 

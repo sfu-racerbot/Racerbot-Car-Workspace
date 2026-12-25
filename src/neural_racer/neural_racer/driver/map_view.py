@@ -12,6 +12,8 @@ from neural_racer.driver import inputs
 from neural_racer.preview import free_widths, GridMap
 
 CAST_STEPS = 24
+TURN = 240                                      # headings in the looked-up table: one for each 1.5 degree bin
+BIN = inputs.FOV / inputs.N_BINS
 HIT = 0.03                                      # m from a wall that counts as reaching it
 
 
@@ -28,6 +30,14 @@ class MapView:
         self.distance = np.maximum(dist, 0.0).astype(np.float32).reshape(-1)
         self.res, self.ox, self.oy = float(resolution), float(origin_x), float(origin_y)
         self.angles = inputs.bin_angles()
+        self.table = self.row_of = None
+
+    @classmethod
+    def from_yaml(cls, path) -> 'MapView':
+        """The map_server yaml and image that the map racer loads."""
+        from pure_pursuit.occupancy_map import FREE, OccupancyMap
+        m = OccupancyMap.from_yaml(str(path), inflate_cells=0)
+        return cls(m.grid != FREE, m.resolution, m.origin_x, m.origin_y)
 
     def _at(self, x, y):
         col = np.clip(((x - self.ox) / self.res + 1.0).astype(np.int64), 0, self.w + 1)
@@ -36,9 +46,38 @@ class MapView:
 
     def expected_scan(self, x: float, y: float, yaw: float, laser_x: float) -> np.ndarray:
         """(N_BINS,) m for a LiDAR `laser_x` ahead of the rear axle at (x, y, yaw)."""
-        dx, dy = np.cos(yaw + self.angles), np.sin(yaw + self.angles)
         x0, y0 = x + laser_x * math.cos(yaw), y + laser_x * math.sin(yaw)
-        t = np.zeros(inputs.N_BINS)
+        if self.table is not None:
+            col, row = int((x0 - self.ox) / self.res), int((y0 - self.oy) / self.res)
+            if 0 <= col < self.w and 0 <= row < self.h and self.row_of[row, col] >= 0:
+                first = round((yaw + self.angles[0]) / BIN)
+                return self.table[self.row_of[row, col], (first + np.arange(inputs.N_BINS)) % TURN] * 0.001
+        a = yaw + self.angles
+        return self._cast(x0, y0, np.cos(a), np.sin(a))
+
+    def prepare(self, xy, reach: float = 1.5, most: int = 60000) -> int:
+        """Work out every scan near the racing line once, at launch, so that a tick only looks one up (2% of the time a
+        cast takes). A place is then right to half a map cell and three quarters of a degree. Elsewhere it still casts."""
+        rows, cols = np.nonzero(self.distance.reshape(self.h + 2, self.w + 2)[1:-1, 1:-1] > 0.05)
+        cx, cy = self.ox + (cols + 0.5) * self.res, self.oy + (rows + 0.5) * self.res
+        near = np.full(len(cx), np.inf)
+        for px, py in np.asarray(xy)[::3]:
+            near = np.minimum(near, np.hypot(cx - px, cy - py))
+        order = np.argsort(near)[:most]
+        order = order[near[order] < reach]
+        self.row_of = np.full((self.h, self.w), -1, dtype=np.int32)
+        self.row_of[rows[order], cols[order]] = np.arange(len(order))
+        angles = np.arange(TURN) * BIN
+        dx, dy = np.cos(angles)[None], np.sin(angles)[None]
+        table = np.empty((len(order), TURN), dtype=np.uint16)
+        for k in range(0, len(order), 1000):
+            part = order[k:k + 1000]
+            table[k:k + 1000] = np.rint(1000 * self._cast(cx[part, None], cy[part, None], dx, dy))
+        self.table = table
+        return len(order)
+
+    def _cast(self, x0, y0, dx, dy):
+        t = np.zeros(np.broadcast(x0, dx).shape)
         for _ in range(CAST_STEPS):
             d = self._at(x0 + t * dx, y0 + t * dy)
             step = np.where(d > HIT, np.maximum(d, 0.02), 0.0)
@@ -111,3 +150,10 @@ class Line:
         c, sn = math.cos(yaw), math.sin(yaw)
         out[0], out[1] = c * dx + sn * dy, -sn * dx + c * dy
         return out, s0
+
+    def near(self, x: float, y: float, yaw: float, s0: float, length: float = 10.0, spacing: float = 0.2) -> np.ndarray:
+        """(N, 3): x, y in the car's frame and curvature, evenly spaced from the closest point `s0` on. For the guard."""
+        s = (s0 + np.arange(0.0, length + 1e-9, spacing)) % self.length
+        px, py, v = (np.interp(s, self.s, self.table[:, k]) for k in (0, 1, 3))
+        c, sn = math.cos(yaw), math.sin(yaw)
+        return np.column_stack([c * (px - x) + sn * (py - y), -sn * (px - x) + c * (py - y), v])

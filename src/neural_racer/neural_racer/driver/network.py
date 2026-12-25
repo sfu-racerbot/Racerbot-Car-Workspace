@@ -8,7 +8,6 @@ from dataclasses import dataclass
 import numpy as np
 
 from neural_racer.driver import inputs
-from neural_racer.policy_numpy import _Conv, _sigmoid, _silu
 
 SCAN_CONVS = (('scan.c0', 2, 3), ('scan.c1', 2, 2), ('scan.c2', 2, 2), ('scan.c3', 2, 1))   # name, stride, padding
 HISTORY_CONVS = (('history.c0', 2, 2), ('history.c1', 2, 2))
@@ -18,6 +17,31 @@ DENSE = ('scan.fc', 'history.fc', 'line.fc0', 'line.fc1', 'now.fc0', 'now.fc1', 
 
 class NetworkError(ValueError):
     """These weights are not a spec 3 driver."""
+
+
+def _silu(x):
+    return x / (1.0 + np.exp(-np.maximum(x, -40.0)))
+
+
+def _sigmoid(x):
+    return 1.0 / (1.0 + np.exp(-np.clip(x, -40.0, 40.0)))
+
+
+class _Conv:
+    """Conv1d for one fixed input length: one gather and one matrix product."""
+
+    def __init__(self, w, b, stride: int, padding: int, length: int):
+        cout, cin, k = w.shape
+        self.length = (length + 2 * padding - k) // stride + 1
+        self.w, self.b = np.ascontiguousarray(w.reshape(cout, -1).T), b
+        self.padded = np.zeros((cin, length + 2 * padding), dtype=np.float32)
+        self.inner = self.padded[:, padding:padding + length]
+        start = stride * np.arange(self.length)[:, None, None]
+        self.take = (np.arange(cin)[None, :, None] * (length + 2 * padding) + start + np.arange(k)).reshape(self.length, -1)
+
+    def __call__(self, x):
+        self.inner[:] = x
+        return (self.padded.reshape(-1).take(self.take) @ self.w + self.b).T
 
 
 @dataclass(frozen=True)
@@ -40,7 +64,11 @@ class Network:
             raise NetworkError(f'weights not finite in {bad}')
         if self.w['now.fc0.weight'].shape[1] != inputs.N_NOW:
             raise NetworkError(f"weights expect {self.w['now.fc0.weight'].shape[1]} scalars, this code gives {inputs.N_NOW}")
-        self.convs = {n: _Conv(self.w[f'{n}.weight'], self.w[f'{n}.bias'], s, p) for n, s, p in SCAN_CONVS + HISTORY_CONVS}
+        self.convs = {}
+        for convs, length in ((SCAN_CONVS, inputs.N_BINS), (HISTORY_CONVS, inputs.HIST_LEN)):
+            for n, stride, padding in convs:
+                self.convs[n] = _Conv(self.w[f'{n}.weight'], self.w[f'{n}.bias'], stride, padding, length)
+                length = self.convs[n].length
 
     def parameters(self) -> int:
         return int(sum(v.size for v in self.w.values()))

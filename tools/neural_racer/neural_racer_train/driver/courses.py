@@ -25,8 +25,9 @@ from pure_pursuit.raceline_optimizer import optimize_minimum_curvature  # noqa: 
 
 LINE_POINTS = 512                               # equally spaced round every lap, so a place is an index
 REFERENCE_GRIP = 3.0                            # m/s^2 the stored speeds are planned for; others scale by sqrt
+TIGHTEST = 0.92                                 # 1/m; car 1's steering holds 0.95 at the most
 COLUMNS = ('x', 'y', 'speed', 'curvature', 'left', 'right', 'slope', 'bank', 'go')       # go: planned acceleration / REFERENCE_GRIP
-FOLDED = tracks.TrackGenConfig(lap_min=14.0, lap_max=60.0, width_min=0.9, width_max=1.7, min_radius=0.80, max_obstacles=0,
+FOLDED = tracks.TrackGenConfig(lap_min=14.0, lap_max=60.0, width_min=0.9, width_max=1.7, min_radius=0.92, max_obstacles=0,
                                min_free=0.85, max_extent=25.0)
 CLUB = ('car1_course_2026_10_26', 'course_2026_10_30_scans', 'car2_course_2026_11_06a_scans', 'car2_course_2026_11_06b_scans')
 
@@ -141,7 +142,10 @@ def make(job):
             if key >= learn.HELDOUT_SEED_BASE:
                 raise ValueError('held-out seed requested for training')
             raster = tracks.rasterize(folded(key) if kind == 'folded' else tracks.generate(key))
-        return f'{kind}:{key}', raster, racing_line(raster.spec)
+        line = racing_line(raster.spec)
+        if kind != 'club' and np.abs(line[:, 3]).max() > TIGHTEST:
+            return None                                              # car 1 could not steer it
+        return f'{kind}:{key}', raster, line
     except RuntimeError:
         return None
 
@@ -186,7 +190,7 @@ def main(argv=None) -> int:
     made = build(jobs, a.workers)
     save(a.out, made)
     print(f'{len(made)} of {len(jobs)} courses written to {a.out}')
-    return 0 if len(made) >= 0.8 * len(jobs) else 1
+    return 0 if len(made) >= 0.6 * len(jobs) else 1
 
 
 if __name__ == '__main__':

@@ -176,6 +176,8 @@ class World:
         self.outcome = {k: 0 for k in ('runs', 'finished', 'wall', 'car', 'late', 'passes')}
         self.lap_seconds = []
         self.reset(torch.ones(E, dtype=torch.bool, device=device))
+        if not cfg.fixed:                                                                   # so that they do not all end at once
+            self.t = torch.randint(0, int(cfg.seconds / CONTROL_DT), (E,), generator=self.gen, device=device)
 
     # --- drawing a run ---------------------------------------------------------------------------------------------
 
