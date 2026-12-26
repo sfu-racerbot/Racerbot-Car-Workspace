@@ -197,8 +197,9 @@ def _cast(origin, directions, ramps, wall_height, walls, map_info, eps, max_rang
             if col < 0.0 or row < 0.0 or col >= cols * res or row >= rows * res:
                 break
             if exact and free[int(row / res), int(col / res)]:
-                d = _cast_cells(col / res, row / res, c * oc + s * os_, -c * os_ + s * oc, free, (limit - t) / res,
-                                wall_offset / res) * res
+                # One cell past the limit, so rounding can't turn "nothing before the limit" into a wall at it.
+                d = _cast_cells(col / res, row / res, c * oc + s * os_, -c * os_ + s * oc, free,
+                                (limit - t) / res + 1.0, wall_offset / res) * res
                 if t + d >= limit:
                     break
                 t += d

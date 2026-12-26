@@ -56,6 +56,9 @@ entries:
     launch: race_launch.py
     args: ['steering_law:=mpc', 'run_dir:={matrix_dir}/tests/fixtures/launch_params/run_dir']
   - {id: dashboard, package: racerbot_launch, launch: dashboard_launch.py, args: []}
+  - {id: car-explorer, package: car_explorer, launch: explore_launch.py, args: []}
+  - {id: car-autotest, package: car_explorer, launch: autotest_launch.py, args: []}
+  - {id: car-venue-tuner, package: car_explorer, launch: tune_launch.py, args: ['venue:=capture-placeholder']}
   - {id: map-course, package: racerbot_launch, launch: map_course_launch.py, args: []}
   - {id: autonomous-mapping, package: racerbot_launch, launch: autonomous_mapping_launch.py, args: []}
   - {id: mouse-teleop, package: mouse_teleop, launch: mouse_teleop.launch.py, args: []}
