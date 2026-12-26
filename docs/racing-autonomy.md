@@ -74,7 +74,7 @@ Configuration loads shared `auto_map_race.yaml`, then the selected car's calibra
 | Planning value | Car 1 | Car 2 |
 |---|---|---|
 | Steering limit | 0.30 rad | 0.38 rad, below its 0.42 rad controller cap |
-| Lateral acceleration, left and right | 2.5 m/s² | 3.2 m/s² |
+| Lateral acceleration, left and right | 2.5 m/s² | 2.8 m/s² |
 | Acceleration / braking | 6.0 / 3.0 m/s² | 4.0 / 3.0 m/s² |
 | Wheel angle / commanded angle | 1.0 | 0.99 |
 
@@ -126,9 +126,9 @@ Four changes work together. Selecting a different steering law alone did not sol
 
    The node and simulator now cap the basis at the target, so falling commands ramp down from the last command without being held up by measured speed.
 3. **Leave room for tracking error near walls.** `race_line_body_floor` is 0.22 m and `race_line_body_floor_tight` is 0.30 m. `min_time_line.body_floor_at` raises the required room as curvature approaches the planning steering limit and holds that requirement for 0.6 m either side. A line that clears a wall exactly can still hit it when the car tracks slightly wide.
-4. **Separate planning grip from the tight-corner ceiling.** Car 2 plans with 3.2 m/s² lateral acceleration and `profile_speed_delay: 0.22` s, allowing for command transport and speed-loop response.
+4. **Separate planning grip from the tight-corner ceiling.** Car 2 plans with 2.8 m/s² lateral acceleration (3.2 before 2026-12-26: on its 2026-11-09 runs it reached 2.6 to 2.8 and ran wide) and `profile_speed_delay: 0.22` s, allowing for command transport and speed-loop response.
 
-   The controller's `max_lateral_accel` slows full-lock turns. It was 2.7 m/s² from 2026-11-07, because 2.9 m/s² wedged at the 06b hairpin on the old lines; it is 3.1 m/s² since 2026-11-09 (next section). The planning value is a floor-model fit, not a claim that the car achieves 3.2 m/s² in every corner.
+   The controller's `max_lateral_accel` slows full-lock turns. It was 2.7 m/s² from 2026-11-07, because 2.9 m/s² wedged at the 06b hairpin on the old lines; it is 3.1 m/s² since 2026-11-09 (next section). The planning value is a floor-model fit, not a claim that the car achieves it in every corner.
 
 ### Faster lines and an earlier throttle, 2026-11-09
 
