@@ -31,6 +31,8 @@ from numba import njit
 
 from ramp_support.geometry import DEFAULT_WALL_HEIGHT, as_array, heights
 
+from .exact_lidar import _cast_cells
+
 G = 9.81
 HOLD_SPEED = 0.1     # m/s: slower than this with zero commanded, the car is stopped
 HIT_NONE, HIT_WALL, HIT_GROUND, HIT_CAR = 0, 1, 2, 3
@@ -168,13 +170,9 @@ def _box_distance(origin, direction, centre, axes, half):
 
 
 @njit(cache=True)
-def cast(origin, directions, ramps, wall_height, walls, map_info, eps, max_range, boxes):
-    """Range and what was hit for each 3D ray.
-
-    origin (3,), directions (B, 3) unit, ramps (R, 9) from geometry.as_array, walls: gym's distance field with
-    map_info = (orig_x, orig_y, orig_c, orig_s, height, width, resolution), boxes (K, 15): centre, 9 axis terms, half
-    sizes. Walls are sphere-traced exactly as gym traces its flat beams; one the ray clears is passed over.
-    """
+def _cast(origin, directions, ramps, wall_height, walls, map_info, eps, max_range, boxes, free, wall_offset):
+    """``cast``, compiled. An empty ``free`` means gym's own walls."""
+    exact = free.shape[0] > 0
     ox, oy, oc, os_, rows, cols, res = map_info
     n = directions.shape[0]
     ranges = np.full(n, max_range)
@@ -198,10 +196,17 @@ def cast(origin, directions, ramps, wall_height, walls, map_info, eps, max_range
             col, row = px * oc + py * os_, -px * os_ + py * oc
             if col < 0.0 or row < 0.0 or col >= cols * res or row >= rows * res:
                 break
-            d = walls[int(row / res), int(col / res)]
-            if d > eps:
+            if exact and free[int(row / res), int(col / res)]:
+                d = _cast_cells(col / res, row / res, c * oc + s * os_, -c * os_ + s * oc, free, (limit - t) / res,
+                                wall_offset / res) * res
+                if t + d >= limit:
+                    break
                 t += d
-                continue
+            elif not exact:
+                d = walls[int(row / res), int(col / res)]
+                if d > eps:
+                    t += d
+                    continue
             top = _height(ramps, origin[0] + t * c, origin[1] + t * s) + wall_height
             if origin[2] + m * t <= top:
                 limit, kind = t, HIT_WALL
@@ -210,6 +215,20 @@ def cast(origin, directions, ramps, wall_height, walls, map_info, eps, max_range
         ranges[i] = min(limit / flat, max_range)
         kinds[i] = kind
     return ranges, kinds
+
+
+def cast(origin, directions, ramps, wall_height, walls, map_info, eps, max_range, boxes,
+         free=None, wall_offset=0.0):
+    """Range and what was hit for each 3D ray.
+
+    origin (3,), directions (B, 3) unit, ramps (R, 9) from geometry.as_array, walls: gym's distance field with
+    map_info = (orig_x, orig_y, orig_c, orig_s, height, width, resolution), boxes (K, 15): centre, 9 axis terms, half
+    sizes. A wall the ray clears is passed over. With ``free`` (True for a free cell) walls are where the exact flat
+    LiDAR has them, ``wall_offset`` m into their cells (exact_lidar.py); without it they are sphere-traced on ``walls``
+    exactly as gym traces its flat beams, half a cell long.
+    """
+    return _cast(origin, directions, ramps, wall_height, walls, map_info, eps, max_range, boxes,
+                 np.zeros((0, 0), dtype=np.bool_) if free is None else free, wall_offset)
 
 
 @njit(cache=True)
