@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 _REPO = Path(__file__).resolve().parents[3]
-for _rel in ('src/neural_racer', 'src/gap_follow', 'src/drive_intent'):
+for _rel in ('src/neural_racer', 'src/gap_follow', 'src/drive_intent', 'src/ramp_support'):
     _p = str(_REPO / _rel)
     if _p not in sys.path:
         sys.path.insert(0, _p)
