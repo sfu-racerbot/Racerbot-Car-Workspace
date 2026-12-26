@@ -69,6 +69,7 @@ from std_msgs.msg import String
 from drive_intent import predict, schema
 from drive_intent.throttle import FailureLatch, IntentThrottle
 from pure_pursuit import following, launch_scale, live_tuning, pass_completion, pass_planner, racing_math, tracking_laws
+from pure_pursuit import time_trial
 from pure_pursuit.opponent_gate import OpponentGate, WallDistance
 
 
@@ -345,6 +346,8 @@ class PurePursuitNode(Node):
 
         # --- Opponent detection, tracking, and overtaking -- see
         # docs/racing-autonomy.md's "Racing against opponents" ---
+        # One car against the clock: forces every switch in time_trial.NO_OTHER_CARS off.
+        self.declare_parameter('time_trial', False)
         self.declare_parameter('enable_opponent_overtake', True)
         self.declare_parameter('enable_opponent_following', False)
         self.declare_parameter('enable_local_pass_planner', False)
@@ -610,6 +613,11 @@ class PurePursuitNode(Node):
         # Stage 2: racing passes (pass_planner.py). Needs following and LiDAR
         # safety; never the legacy offset pass (enable_opponent_overtake).
         self.enable_local_pass_planner = bool(self.get_parameter('enable_local_pass_planner').value)
+        self.time_trial = bool(self.get_parameter('time_trial').value)
+        if self.time_trial:
+            # Whatever the config layers or the launch line said.
+            for name, value in time_trial.NO_OTHER_CARS.items():
+                setattr(self, name, value)
         self.pass_speed_uncertainty = float(self.get_parameter('pass_speed_uncertainty').value)
         self.pass_clear_margin = float(self.get_parameter('pass_clear_margin').value)
         self.pass_standoff = float(self.get_parameter('pass_standoff').value)
@@ -974,6 +982,9 @@ class PurePursuitNode(Node):
             name: self.get_parameter(name).value
             for name in tuple(self._tunables) + live_tuning.PURE_PURSUIT_INVARIANT_CONTEXT
         }
+        if self.time_trial:
+            self._tunable_values.update(
+                {name: off for name, off in time_trial.NO_OTHER_CARS.items() if name in self._tunable_values})
         self.declare_parameter(
             'live_tunable_spec',
             live_tuning.spec_json('pure_pursuit_node', live_tuning.PURE_PURSUIT_TUNABLES),
@@ -1132,6 +1143,7 @@ class PurePursuitNode(Node):
             f"{'ENABLED (LB must be held)' if self.enable_deadman else 'DISABLED'}, "
             f"obstacle avoidance {'ON' if self.enable_obstacle_avoidance else 'OFF'}, "
             f"opponent overtaking {'ON' if self.enable_opponent_overtake else 'OFF'}, "
+            f"{'TIME TRIAL: no other cars assumed, ' if self.time_trial else ''}"
             f"decision logs every {self.decision_log_period_sec:.1f}s "
             "(plus immediate state changes).")
 
@@ -1260,6 +1272,11 @@ class PurePursuitNode(Node):
                            "law is built once at startup and cannot be changed "
                            "while the node is running")
             requested[parameter.name] = parameter.value
+
+        reason = time_trial.refusal(self.time_trial, requested)
+        if reason is not None:
+            self.get_logger().warn(f'live tune rejected: {reason}')
+            return SetParametersResult(successful=False, reason=reason)
 
         accepted, reason = live_tuning.review(
             self._tunables, requested, self._tunable_values,

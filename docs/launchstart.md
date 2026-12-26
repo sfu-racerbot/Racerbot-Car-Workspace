@@ -357,6 +357,8 @@ ros2 launch racerbot_launch race_launch.py run_dir:="$RUN_DIR" steering_law:=mpc
 
 **Working when:** `Particle filter is at the start pose; racing can begin.` appears (the race controller only starts after it), then the car drives the racing line while you hold LB.
 
+**One car, against the clock:** add `time_trial:=true` to any of these. It turns off everything that assumes another car, and still stops for what is in the way. **Never use it with another car on the track.** Details: [time trial](racing-autonomy.md#time-trial).
+
 The default is `profile:=raceline_profiled.csv`, the builder's selected line at its planned speeds, up to 5.0 m/s. Details and manual rebuilding: [Minimum-time racing line](racing-autonomy.md#minimum-time-racing-line).
 
 **If it can't find the car,** the log says why, and it keeps trying for 2 minutes. Nothing drives in the meantime.
@@ -389,7 +391,7 @@ What the steering laws are: [steering-laws.md](steering-laws.md). A better racin
 
 ## Map and race in one go
 
-The same mapping, but it switches straight to racing as soon as lap 2 is clean, with no restart. Starts the hardware too. Opponent awareness is off during its mapping laps too; see [Map a course](#map-a-course-3-laps-then-stop). `opponent_awareness:=true` turns it on there.
+The same mapping, but it switches straight to racing as soon as lap 2 is clean, with no restart. Starts the hardware too. Opponent awareness is off during its mapping laps too; see [Map a course](#map-a-course-3-laps-then-stop). `opponent_awareness:=true` turns it on there. For one car alone, `time_trial:=true` keeps it off for mapping and racing ([time trial](racing-autonomy.md#time-trial)).
 
 **Terminal 1:**
 

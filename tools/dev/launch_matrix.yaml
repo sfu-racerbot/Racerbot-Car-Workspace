@@ -24,6 +24,7 @@ entries:
     launch: localize_run_launch.py
     args: ['map_yaml:={matrix_dir}/tests/fixtures/launch_params/run_dir/map.yaml']
   - {id: auto-map-race, package: racerbot_launch, launch: auto_map_race_launch.py, args: []}
+  - {id: auto-map-time-trial, package: racerbot_launch, launch: auto_map_race_launch.py, args: ['time_trial:=true']}
   - {id: auto-map-speed, package: racerbot_launch, launch: auto_map_race_launch.py, args: ['mapping_max_speed:=1.5']}
   - {id: auto-map-no-diagnostics, package: racerbot_launch, launch: auto_map_race_launch.py, args: ['diagnostics:=false']}
   - {id: auto-map-bag, package: racerbot_launch, launch: auto_map_race_launch.py, args: ['record_bag:=true']}
@@ -36,6 +37,10 @@ entries:
     package: racerbot_launch
     launch: race_launch.py
     args: ['run_dir:={matrix_dir}/tests/fixtures/launch_params/run_dir']
+  - id: race-time-trial
+    package: racerbot_launch
+    launch: race_launch.py
+    args: ['time_trial:=true', 'run_dir:={matrix_dir}/tests/fixtures/launch_params/run_dir']
   - id: race-stanley
     package: racerbot_launch
     launch: race_launch.py
