@@ -40,11 +40,16 @@ package on the ROS apt repo (distinct from Intel's own apt repo, which has no
 of the `realsense-ros` submodule below. This was confirmed live on this car:
 no kernel patching, no `librealsense` source clone needed.
 
-`realsense-ros` itself is a real git submodule (`src/realsense-ros`, branch
-`ros2-master` — see [git-setup.md](git-setup.md)), the same pattern as
-`particle_filter`/`range_libc`/`transport_drivers`. Unlike those three, its
-`ros2-master` branch natively supports Jazzy already, so there's no
-"waiting on an upstream `jazzy` branch" concern here.
+`realsense-ros` itself is a real git submodule (`src/realsense-ros`, pinned to
+`775b167`, see [git-setup.md](git-setup.md)), the same pattern as
+`particle_filter`/`range_libc`/`transport_drivers`. Unlike those three,
+upstream supports Jazzy already, so there's no "waiting on an upstream `jazzy`
+branch" concern here.
+
+**The driver and the library are updated separately, and they have to fit.**
+The driver is source code in this workspace. `librealsense2` comes from apt
+and moves whenever someone runs `sudo apt upgrade`. See
+[If the camera driver won't build or start](#if-the-camera-driver-wont-build-or-start).
 
 `src/racerbot_launch/launch/realsense_camera_launch.py` wraps
 `realsense2_camera`'s own shipped `rs_launch.py` (same pattern
@@ -54,6 +59,54 @@ off — plus a placeholder `base_link`→`camera_link` static transform. It also
 includes `usb_cam_stream`'s `usb_cam_stream_launch.py` with car 2's
 `config/web_dashboard_rb2.yaml` on top (its `image_topic` points at the
 RealSense), so ROS images and the browser stream start and stop together.
+
+## If the camera driver won't build or start
+
+**Check both versions first, from `~/racerbot-ws`:**
+
+```bash
+git submodule status src/realsense-ros     # a leading + means: not the pinned commit
+dpkg -s ros-jazzy-librealsense2 | grep Version
+```
+
+| What you see | Why | Fix |
+|---|---|---|
+| Build error `RS2_FRAME_METADATA_OCCUPANCY_GRID_ORIGIN_X was not declared` | The driver is 4.59.2, which needs library 2.59.2 although it only asks for 2.59.0 | Go back to the pinned driver, below |
+| CMake says `realsense2Config.cmake ... considered but not accepted` | The driver is newer than the library | Go back to the pinned driver, below |
+| Launch error `librealsense2.so.2.58: cannot open shared object file` (or another number) | An apt upgrade replaced the library the driver was built with | Rebuild the driver, below |
+
+**Terminal 1, from `~/racerbot-ws`:**
+
+```bash
+source /opt/ros/jazzy/setup.bash
+git submodule update --init src/realsense-ros
+colcon build --symlink-install --parallel-workers 1 --packages-up-to realsense2_camera
+```
+
+**Working when:** `git submodule status src/realsense-ros` starts with a space
+and `775b167`, and the build ends in `Summary: 2 packages finished`.
+
+**What happened on 2026-12-21.** Car 2's build failed on `realsense2_camera`
+only. Its `realsense-ros` was checked out at 4.59.2, the newest upstream
+commit, instead of the pinned `775b167`. Three other submodules were also at
+the newest commit of the branch in `.gitmodules`. That is what `git submodule
+update --remote` does, so that is probably how it moved. 4.59.2 uses two names
+that librealsense added in 2.59.2, and apt only had 2.59.1 for Jazzy until
+2026-12-22.
+
+`.gitmodules` now names the release branch `r/4.58.4` for this submodule, so
+`--remote` stops at a release that builds with every library version in the
+table below. Use plain `git submodule update --init` for normal updates.
+
+**Which versions build together** (tested 2026-12-25 in a `ros:jazzy` container
+on x86, library built from source; "runs" means color and depth came out at
+15 Hz from a recorded fake camera, not from a real D435i):
+
+| Driver | Library 2.58.4 (car 1, 2026-11-11) | Library 2.59.1 | Library 2.59.2 (apt since 2026-12-22) |
+|---|---|---|---|
+| `775b167`, the pin | builds and runs | builds and runs | builds and runs |
+| 4.58.4 | builds | builds | builds |
+| 4.59.2 | refused by CMake | **fails to compile** (car 2, 2026-12-21) | builds |
 
 ## Seeing the feed in a browser — the dashboard's camera panel
 
@@ -147,7 +200,7 @@ config file for a wrapped driver package):
 ## File map
 
 ```
-src/realsense-ros/                                  # git submodule, ros2-master
+src/realsense-ros/                                  # git submodule, pinned to 775b167
 src/racerbot_launch/
 ├── launch/realsense_camera_launch.py                # driver + static TF + MJPEG bridge
 ├── config/web_dashboard_rb2.yaml                     # usb_cam_stream_node: image_topic = the color feed
