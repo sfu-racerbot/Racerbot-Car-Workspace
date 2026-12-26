@@ -106,7 +106,7 @@ class Trainer:
         return max(0.0, 1.0 - done / 0.8) if done < 1.0 else 0.0
 
     def rollout(self):
-        cfg, w, T = self.cfg, self.w, self.cfg.horizon
+        w, T = self.w, self.cfg.horizon
         share = self.follower_share
         keep = {k: [] for k in ('raw', 'logp', 'value', 'reward', 'terminal', 'end', 'priv', 'teach', 'cars', 'next')}
         blocks = []

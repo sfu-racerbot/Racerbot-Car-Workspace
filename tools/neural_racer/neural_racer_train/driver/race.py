@@ -231,8 +231,8 @@ def drive(job: dict, weights=None, table=None, session=None) -> dict:
         if ramps and job['driver'] != 'neural':
             me = Aided(me, plant, car, ramps, job['seed'], job['driver'] == 'map racer')
         other = MapRacer(car, line_dir) if n == 2 else None
-        total, last, marks, splits = 0.0, None, [], None
-        clear, slide, contact, passed, top, brake_used = math.inf, 0.0, False, False, 0.0, 0.0
+        total, last, marks = 0.0, None, []
+        clear, slide, contact, passed, top = math.inf, 0.0, False, False, 0.0
         s_other, last_other = gap, None
         for step in range(int(job.get('timeout', 90.0) / DT)):
             truth = [np.asarray(plant.truth(k), dtype=float) for k in range(n)]
