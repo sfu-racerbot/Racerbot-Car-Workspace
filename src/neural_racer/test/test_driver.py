@@ -427,6 +427,9 @@ def test_two_bad_laps_at_a_speed_that_worked_end_practice():
     never = session.Session(two_corners(), 2.0, 'm', 'rb2')
     laps(never, 2, touch=(0, 1))
     assert never.finished and never.speed == 1.0 and never.clean_speed == 0.0
+    never = session.Session(two_corners(), 2.0, 'm', 'rb2', start_speed=2.0)
+    laps(never, 2, touch=(0, 1))
+    assert never.finished and never.speed == 1.0, 'nothing was proven, so it goes at the slowest'
 
 
 def test_letting_go_of_lb_counts_only_on_the_way_round():
@@ -533,6 +536,18 @@ def test_a_race_is_no_faster_than_practice_proved(car):
         setup_check.plan('rb2', car, 3.0, True, 'model-1', floor.NONE)
     with pytest.raises(ValueError, match='needs a mapped course'):
         setup_check.plan('rb2', None, 3.0, True, 'model-1', f)
+
+
+def test_a_floor_it_could_not_stop_on_is_refused_before_it_drives(car):
+    """And not by the step up in the middle of practice that asks for too much."""
+    slick = floor.from_record({**MEASURED, 'measured.braking': [2.0, 2.0, 2.0]})
+    v = slick.guard().fastest()
+    assert v * 0.34 + v ** 2 / (2 * 1.8) == pytest.approx(10.0 - 0.1) and slick.guard(max_speed=v - 0.01).problem() is None
+    assert slick.guard(max_speed=v + 0.01).problem()
+    with pytest.raises(ValueError, match='max_speed:=5.3 or less'):
+        setup_check.plan('rb2', car, 6.0, True, 'model-1', slick)
+    top = setup_check.plan('rb2', car, 5.3, True, 'model-1', slick).max_speed
+    driver(max_speed=1.0, brake=1.8, brake_delay=0.34).with_speed(top)
 
 
 # --- approval and the Jetson benchmark ---------------------------------------------------------------------------------------------

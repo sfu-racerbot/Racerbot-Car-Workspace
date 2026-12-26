@@ -61,10 +61,10 @@ Do this before the full training, once per car. A network that is too slow has t
 
 | Limit | Must be | Measured in the cloud | My estimate for the Jetson |
 |---|---|---|---|
-| 99 of 100 ticks | under 15 ms | about 3 ms | 10 to 16 ms |
-| Worst tick | under 20 ms | @@WORST@@ | not known |
+| 99 of 100 ticks | under 15 ms | 2.2 ms | about 12 ms |
+| Worst tick | under 20 ms | 2.5 ms | about 13 ms, more if something else takes the core |
 | Ticks over 25 ms | under 0.1% | 0 | 0 |
-| Peak memory | under 300 MB | 88 MB | about the same |
+| Peak memory | under 300 MB | 86 MB | about the same |
 | Memory left on the car | over 1000 MB | | not known |
 
 The estimate takes the older network's time on car 1's Jetson (3.90 ms) against its time in the cloud (0.73 ms). It is a guess until step 3 is done.

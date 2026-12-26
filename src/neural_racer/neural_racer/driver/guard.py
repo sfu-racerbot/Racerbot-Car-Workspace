@@ -44,6 +44,11 @@ class GuardConfig:
     join: float = 1.0                           # m over which the car comes back onto the racing line
     max_off_line: float = 0.6                   # m from the line beyond which it is not the car's path
 
+    def fastest(self) -> float:
+        """m/s from which it can still stop within what it looks at."""
+        late = self.brake * self.brake_delay
+        return math.sqrt(late ** 2 + 2.0 * self.brake * (self.look - self.reserve)) - late
+
     def problem(self) -> str | None:
         """Why this guard must not be used, or None."""
         need = self.max_speed * self.brake_delay + self.max_speed ** 2 / (2 * self.brake) + self.reserve

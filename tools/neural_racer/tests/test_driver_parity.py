@@ -103,6 +103,16 @@ def test_every_input_the_car_builds_is_the_one_training_saw(which, request):
         assert on_floor > 500 and high > 0.05, 'the drive never met the ramp'
 
 
+def test_the_car_is_told_a_place_that_is_a_little_wrong(course):
+    w, _ = drive(course[0], 40, perfect_map=False)
+    x, y, yaw = w.rear_axle()
+    bx, by, byaw = w.believed()
+    off = torch.hypot(bx - x, by - y)
+    assert (off > 0.002).all() and (off < 0.3).all() and (byaw != yaw).all()
+    still = w.map_error.unsqueeze(1)[..., 0]
+    assert not torch.allclose(bx - x, still, atol=1e-4), 'it wanders as well'
+
+
 def test_numpy_and_pytorch_give_the_same_command(course):
     _, seen = drive(course[0], 70, cars=3, alone=0)
     torch.manual_seed(3)
@@ -116,11 +126,13 @@ def test_numpy_and_pytorch_give_the_same_command(course):
         one = {k: v[:, 0] for k, v in o.items()}
         one['depth'], one['colour'] = torch.rand(3, inputs.DEPTH_DIM), torch.randn(3, inputs.COLOUR_DIM)
         one['now'][:, [inputs.FLAG_INDEX['depth'], inputs.FLAG_INDEX['colour']]] = 1.0
+        one['now'][0, inputs.NOW_INDEX['v_cap']] = 0.5 / inputs.NOW['v_cap'][1]             # one that asks for more than it may have
         with torch.no_grad():
             raw, guess = model(one)
         limit = one['now'][:, inputs.NOW_INDEX['steer_limit']] * inputs.NOW['steer_limit'][1]
         cap = one['now'][:, inputs.NOW_INDEX['v_cap']] * inputs.NOW['v_cap'][1]
         want = net.squash(raw, limit, cap)
+        assert float(want[0, 1]) == pytest.approx(0.5) and float(want[1, 1]) < 2.0
         for k in range(3):
             out = car.step({n: v[k].numpy() for n, v in one.items()})
             worst = max(worst, abs(out.steering - float(want[k, 0])), abs(out.speed - float(want[k, 1])),

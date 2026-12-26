@@ -1,5 +1,6 @@
 """What a launch may do with what it was given: how fast, on whose practice, and the lines that say so. No ROS."""
 from dataclasses import dataclass
+import math
 from pathlib import Path
 
 from racerbot_car import race_save
@@ -24,6 +25,9 @@ def plan(car: str, run_dir, asked: float, practice: bool, model: str, today: flo
     if not 0.0 <= asked <= session.STEPS[-1]:
         raise ValueError(f'max_speed {asked} is outside 0 to {session.STEPS[-1]} m/s')
     digest = race_save.floor_digest(car)
+    fastest = math.floor(10 * today.guard().fastest()) / 10
+    if (asked or 3.0) > fastest:                                         # said now, not when practice gets there
+        raise ValueError(f'on this floor it can only stop in time from {fastest} m/s. Pass max_speed:={fastest} or less')
     if practice:
         if run_dir is None:
             raise ValueError('practice needs a mapped course: run_dir:=<the folder map_course printed>')
