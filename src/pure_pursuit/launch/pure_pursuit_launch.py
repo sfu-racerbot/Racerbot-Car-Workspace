@@ -2,9 +2,10 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from pure_pursuit import time_trial
 from racerbot_car.layers import effective_values, layered, launch_car_id
 
 
@@ -45,16 +46,25 @@ def generate_launch_description():
                     'pursuit in the comparison harness (docs/sim-validation.md).'
     )
 
-    pure_pursuit_node = Node(
-        package='pure_pursuit',
-        executable='pure_pursuit_node',
-        name='pure_pursuit_node',
-        output='screen',
-        parameters=[
-            *config_layers,
-            {'waypoints_file': LaunchConfiguration('waypoints_file'),
-             'steering_law': LaunchConfiguration('steering_law')},
-        ],
+    time_trial_arg = DeclareLaunchArgument(
+        'time_trial', default_value='false',
+        description='true: one car against the clock. Turns off everything that assumes another car: '
+                    'following, overtaking and pass planning. It still brakes for anything in its path. '
+                    'Never with another car on the track.'
     )
 
-    return LaunchDescription([waypoints_arg, steering_law_arg, pure_pursuit_node])
+    def node(context):
+        return [Node(
+            package='pure_pursuit',
+            executable='pure_pursuit_node',
+            name='pure_pursuit_node',
+            output='screen',
+            parameters=[
+                *config_layers,
+                {'waypoints_file': LaunchConfiguration('waypoints_file'),
+                 'steering_law': LaunchConfiguration('steering_law')},
+                time_trial.overrides(LaunchConfiguration('time_trial').perform(context)),
+            ],
+        )]
+
+    return LaunchDescription([waypoints_arg, steering_law_arg, time_trial_arg, OpaqueFunction(function=node)])

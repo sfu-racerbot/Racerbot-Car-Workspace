@@ -150,7 +150,7 @@ def generate_launch_description():
     from launch.launch_description_sources import PythonLaunchDescriptionSource
     from launch.substitutions import LaunchConfiguration
     from launch_ros.actions import Node
-    from pure_pursuit import run_commands
+    from pure_pursuit import run_commands, time_trial
     from racerbot_car.layers import effective_values, layered, launch_car_id
 
     # Read pure_pursuit's own config at generation time (same pattern
@@ -189,6 +189,11 @@ def generate_launch_description():
     start_arg = DeclareLaunchArgument(
         'start', default_value='anywhere', choices=run_commands.START_MODES,
         description='anywhere: find the car from LiDAR; start_pose: use the mapping stop.')
+    time_trial_arg = DeclareLaunchArgument(
+        'time_trial', default_value='false',
+        description='true: one car against the clock. Turns off everything that assumes another car: '
+                    'following, overtaking and pass planning. It still brakes for anything in its path. '
+                    'Never with another car on the track.')
     imu_args = [
         DeclareLaunchArgument(
             'imu', default_value='true',
@@ -227,6 +232,8 @@ def generate_launch_description():
                 # PF owns map -> laser; racing must never parent odom.
                 launch_arguments={'hardware': hardware, 'publish_odom_tf': 'false'}.items()))
         steering_law = LaunchConfiguration('steering_law').perform(context)
+        solo = LaunchConfiguration('time_trial').perform(context)
+        solo_overrides = time_trial.overrides(solo)
         seeder = None
         if not run_dir:
             localize = [IncludeLaunchDescription(PythonLaunchDescriptionSource(
@@ -263,7 +270,8 @@ def generate_launch_description():
                     get_package_share_directory('pure_pursuit'), 'launch',
                     'pure_pursuit_launch.py')),
                 launch_arguments={'waypoints_file': waypoints,
-                                  'steering_law': steering_law}.items(),
+                                  'steering_law': steering_law,
+                                  'time_trial': solo}.items(),
             )
         else:
             # Saved-map race: the map is a fixed file and no SLAM runs, so
@@ -278,7 +286,7 @@ def generate_launch_description():
                 name='pure_pursuit_node', output='screen',
                 parameters=[*pp_layers, {
                     'waypoints_file': waypoints, 'steering_law': steering_law,
-                    'opponent_detection_settle_sec': 0.0}])
+                    'opponent_detection_settle_sec': 0.0}, solo_overrides])
         if seeder is None:
             return imu_actions + localize + [pure_pursuit]
 
@@ -296,4 +304,5 @@ def generate_launch_description():
             OnProcessExit(target_action=seeder, on_exit=after_seed))]
 
     return LaunchDescription([waypoints_arg, run_dir_arg, profile_arg, steering_law_arg, seed_arg, start_arg,
+                              time_trial_arg,
                               *imu_args, OpaqueFunction(function=layers)])
