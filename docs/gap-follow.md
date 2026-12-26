@@ -36,6 +36,7 @@ They were first driven on car 2 on 2026-10-19. That run had no contact, but car 
 23. [Speed on the real course (2026-10-30)](#speed-on-the-real-course-2026-10-30) — why it stopped mid-lap, the fix, and `time_trial:=true`
 24. [Reverse escape](#reverse-escape) — backing out of a nose-in stop; off by default
 25. [Static confirmation](#static-confirmation) — not following what the range rate says is a wall
+26. [Near-wall speed](#near-wall-speed) — not crawling beside a wall the car is not driving into
 
 ## Highlights
 
@@ -233,6 +234,7 @@ Each feature has a switch in `src/gap_follow/config/gap_follow.yaml`:
 |---|---|---|
 | `enable_swept_clearance` | `true` | Speed is limited by the closest reading in the ±30° forward cone again, as before. |
 | `enable_arc_guard` | `true` | The car steers exactly where the gap logic says. |
+| `near_wall_speed` | `1.0` (since 2026-12-24; was none) | `0.0`: the car crawls or stops beside a wall as before. See [Near-wall speed](#near-wall-speed). |
 | `enable_corner_setup` | `false` (since 2026-10-27; was `true`) | Shipped off: no move to the outside before a turn. Corridor centering works as before. To turn it on, set it to `true` in the YAML and restart. |
 | `narrow_corridor_speed` | `3.571` (since 2026-10-27; was `2.5`) | Set it to `max_speed` or above to turn the narrow-corridor slowdown off. |
 | `ttc_path_margin` | `0.05` | Set to `0.18` (the old value, `safety_margin`) for the TTC corridor as it was on 2026-10-19. Never above `safety_margin`; the node refuses to start. |
@@ -1732,3 +1734,42 @@ the follow ticks that are left. Three rules to remove them were measured and rej
 (every wall track is also proven, because the steering-model yaw rate lags in a turn), a duration rule (wall tracks are live movers for
 13-57 scans, real cars for 6-91), and clearing the memory while its source is seen and not moving (the wall tracks are already gone
 when the memory holds).
+
+## Near-wall speed
+
+**Added 2026-12-24. Tested in the simulator and on recorded scans only, not yet on the floor.**
+
+### What was wrong
+
+The car crawled at 0.4 m/s, or stopped, whenever a wall was within about 5 cm of its side, even with room to spare and nothing in its way.
+
+Two speed limits did it. The [swept-path clearance](#swept-path-clearance) counts anything beside the body, inside its 5 cm band, as already in the path. The ±30° forward cone counts a wall the car is turning away from as ahead. The time-to-collision brake can trip on the same wall.
+
+### The new rule
+
+If the body itself, 3 cm wider on each side (`near_wall_margin`), meets nothing on its way, the car may go faster than a crawl. "On its way" means along the arc the wheels are on now and the arc being asked for, for 1 m or the stopping distance, whichever is longer.
+
+| Closest thing to the body | Speed allowed |
+|---|---|
+| 10 cm or more (`near_wall_full_clearance`) | 1.0 m/s (`near_wall_speed`) |
+| 6.5 cm | 0.7 m/s |
+| 3 cm (`near_wall_margin`) | 0.4 m/s, the crawl |
+| under 3 cm | nothing new: the older crawl and stop rules decide |
+
+The rule can only lift those limits, never lower one, and it does nothing while the car is going more than 0.3 m/s over `near_wall_speed`: the car has to brake first.
+
+It looks 130° to each side, so it also sees a wall beside the rear half of the body.
+
+### What did not change
+
+- Letting go of LB, a stale `/joy`, `/scan` or odometry, and contact still stop the car first.
+- Anything the body would reach within that distance is braked for exactly as before.
+- It never starts or continues a [launch boost](#launch-boost).
+
+The map racer does not have this rule. It was tried there: it saved almost no time and car 2 touched walls more often.
+
+### Turning it off or tuning it
+
+Set `near_wall_speed: 0.0` in `gap_follow.yaml` and restart. That gives back the old behaviour exactly.
+
+A `near_wall_margin` of 2 cm saves more time but touched walls more often in the simulator, so it ships at 3 cm. The numbers are in `tools/run_analysis/results/2026-12-24-near-wall-speed.md`.
