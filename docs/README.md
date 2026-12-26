@@ -41,6 +41,7 @@ After that, follow whichever branch below matches what you're doing.
 
 | Doc | What's in it, and who it's for |
 |---|---|
+| [neural-racer-real-runs.md](neural-racer-real-runs.md) | Score the simulated driver on recorded commands and compare a speed-dependent correction without driving either car. |
 | [launchstart.md](launchstart.md) | The daily cheat sheet: one copy-paste command per mode (drive, gap_follow, map a course in 3 laps, race on the saved map, dashboard, record, simulator, stop), with what you see when it works. For anyone running the car today. |
 | [console.md](console.md) | The `racerbot` terminal menu: one screen for the car's state (hardware, what's driving, LB, battery, sensors, Jetson load), the hardware check and the run list. Watch only for now. Install once per car. |
 | [operations.md](operations.md) | Step-by-step procedures: driving, mapping, localizing, running autonomy, racing, shutting down. For anyone actually using the car. |
