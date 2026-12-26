@@ -63,12 +63,13 @@ from rclpy.node import Node
 from rclpy.parameter import Parameter
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile, QoSReliabilityPolicy
 from rclpy.time import Time as RclpyTime
-from sensor_msgs.msg import Joy, LaserScan
+from sensor_msgs.msg import JointState, Joy, LaserScan
 from std_msgs.msg import String
 
 from drive_intent import predict, schema
 from drive_intent.throttle import FailureLatch, IntentThrottle
 from pure_pursuit import following, launch_scale, live_tuning, pass_completion, pass_planner, racing_math, tracking_laws
+from ramp_support.core import RampLimit
 from pure_pursuit.opponent_gate import OpponentGate, WallDistance
 
 
@@ -194,6 +195,9 @@ class PurePursuitNode(Node):
         self.declare_parameter('closed_loop', True)
         self.declare_parameter('pose_topic', '/pf/viz/inferred_pose')
         self.declare_parameter('scan_topic', '/scan')
+        # Off when empty. A course with ramps: ramp_support's ramp_node says here how fast the ground ahead allows, and
+        # this node stops when it goes quiet. Set with scan_topic, by the launch file's ramps:=true (docs/ramps.md).
+        self.declare_parameter('ramp_topic', '')
         self.declare_parameter('odom_topic', '/odom')
         self.declare_parameter('drive_topic', '/drive')
         self.declare_parameter('control_rate_hz', 40.0)
@@ -1001,6 +1005,14 @@ class PurePursuitNode(Node):
         self.racing_line_max_points = max(
             2, int(self.get_parameter('racing_line_max_points').value))
         self.pose_sub = self.create_subscription(PoseStamped, self.pose_topic, self.pose_callback, 10)
+        self.ramp_limit = None
+        ramp_topic = self.get_parameter('ramp_topic').value
+        if ramp_topic:
+            self.ramp_limit = RampLimit()
+            self.ramp_sub = self.create_subscription(
+                JointState, ramp_topic, self.ramp_callback, 10)
+            self.get_logger().info(
+                f"ramps ON: speed held to '{ramp_topic}', a stop when it goes quiet; scan '{self.scan_topic}'")
         self.odom_sub = self.create_subscription(
             Odometry, self.odom_topic, self.odom_callback, 10)
         if self.enable_lidar_safety:
@@ -3577,9 +3589,15 @@ class PurePursuitNode(Node):
         speed = min(speed, curve_speed, hard_speed_cap)
         return now, steering, max(0.0, speed), online_curvature, curve_speed, command_dt
 
+    def ramp_callback(self, msg: JointState):
+        self.ramp_limit.update(self.get_clock().now().nanoseconds / 1e9, msg.name, msg.position)
+
     def _publish_drive(self, steering_angle: float, speed: float, now=None):
         if now is None:
             now = self.get_clock().now()
+        if self.ramp_limit is not None:
+            # Every command goes through here, so none can be faster than the ramp allows.
+            speed = self.ramp_limit.cap(now.nanoseconds / 1e9, speed)
         if math.isfinite(speed) and math.isfinite(steering_angle):
             # The steering slew basis is deliberately not updated here --
             # _shape_normal_command() and _stop() each own how it evolves.

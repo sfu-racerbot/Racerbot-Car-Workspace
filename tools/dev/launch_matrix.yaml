@@ -4,6 +4,8 @@ entries:
   - {id: gap_follow-no-boost, package: gap_follow, launch: gap_follow_launch.py, args: ['launch_boost:=false']}
   - {id: gap_follow-fused, package: gap_follow, launch: gap_follow_launch.py, args: ['fused_speed:=true']}
   - {id: gap_follow-opponent-slow, package: gap_follow, launch: gap_follow_launch.py, args: ['opponent_awareness:=true', 'max_speed:=1.0']}
+  - {id: gap_follow-ramps, package: gap_follow, launch: gap_follow_launch.py, args: ['ramps:=true']}
+  - {id: ramp-support, package: ramp_support, launch: ramp_launch.py, args: []}
   - {id: imu-ekf-shadow, package: imu_bridge, launch: imu_ekf_shadow_launch.py, args: []}
   - {id: imu-vehicle-state, package: imu_bridge, launch: vehicle_state_launch.py, args: []}
   - {id: imu-bridge, package: imu_bridge, launch: imu_bridge_launch.py, args: []}

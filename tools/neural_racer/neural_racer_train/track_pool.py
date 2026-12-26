@@ -9,9 +9,17 @@ import torch
 from neural_racer_train.tracks import RasterTrack
 
 
+def ramp_rows(spec):
+    """A track's ramps as (R, 9) rows; empty for a flat one."""
+    if not spec.ramps:
+        return []
+    from ramp_support.geometry import as_array
+    return as_array(spec.ramps)
+
+
 class TrackPool:
     def __init__(self, slots: int, canvas=(1024, 1024), max_points: int = 1400,
-                 resolution: float = 0.05, device='cpu', dtype=torch.float16):
+                 resolution: float = 0.05, device='cpu', dtype=torch.float16, max_ramps: int = 0):
         self.slots = slots
         self.H, self.W = canvas
         self.res = resolution
@@ -22,6 +30,8 @@ class TrackPool:
         self.n_points = torch.ones(slots, dtype=torch.long, device=device)
         self.length = torch.ones(slots, device=device)
         self.max_points = max_points
+        self.max_ramps = max_ramps      # ramps a slot can hold; rows of gpu_sim.terrain's layout, zeros where there is none
+        self.ramps = torch.zeros((slots, max_ramps, 9), device=device)
         self.digest = [None] * slots
 
     def insert(self, raster: RasterTrack, slot: int) -> None:
@@ -45,6 +55,14 @@ class TrackPool:
         self.n_points[slot] = n
         self.length[slot] = float(seg.sum())
         self.digest[slot] = raster.digest
+        rows = ramp_rows(raster.spec)
+        if len(rows) > self.max_ramps:
+            raise ValueError(f'track {raster.digest} has {len(rows)} ramps; the pool holds {self.max_ramps}')
+        if self.max_ramps:
+            self.ramps[slot].zero_()
+            self.ramps[slot, :, 4:7] = 1.0      # empty rows: no height, but no division by zero either
+            if len(rows):
+                self.ramps[slot, :len(rows)] = torch.as_tensor(rows, dtype=torch.float32, device=self.device)
 
     def sample(self, slot, x, y):
         """Bilinear SDF at world (x, y) on each element's track; outside the canvas is wall."""
