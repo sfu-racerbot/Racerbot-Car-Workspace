@@ -4,13 +4,14 @@ keeps the rejoin off the next wall.
 Recorded measurement: rb2 run 20261111-152132 stopped for 30.5 s (19.0-49.5 s) with a wall 2.5 cm off its right
 flank and the road open ahead (fixture src/pure_pursuit/test/data/flank_stop_rb2_20261111-152132.npz: finite poses at
 (-7.02, 9.27), heading 1.68 rad; its scans give the body 0.021 m of clearance, run_validation._footprint_clearance,
-median). Car 2's race-day map draws that wall about 7 cm closer than the scans saw it: at the recorded pose the
-simulated body overlaps it by 0.04 m. So the car is placed 0.05 m to its left, where the simulated scan gives the
-recorded clearance (checked below), and the scan state, not the map pose, is what is reproduced.
+median). The car is placed 0.042 m to the left of the recorded pose, where the simulated scan (exact LiDAR with the
+map's measured wall offset, and the plant reset from base_link) gives the recorded clearance (checked below), and the
+scan state, not the map pose, is what is reproduced. 0.036-0.044 m all fit within 5 mm.
 
 Oracle (the plan's, with the plant's own body-against-map check, never gym's flag): with flank creep off the map
 racer stays stopped there; with the shipped config (flank_creep_length 0.5, enable_arc_braking_cap true) it moves off
-within 3 s with no chassis contact. With the cap off it reaches a wall: the hazard the cap exists for
+within 3 s with no chassis contact. That needs the creep to carry on past tier 0 (2026-12-01, the tests at the end):
+without it the car crept 0.09-0.13 m and latched again in tier 1. With the cap off it reaches a wall: the hazard the cap exists for
 (tools/run_analysis/results/2026-11-14-map-racer-stuck-case.md). Run by the tool-suite command in CLAUDE.md.
 """
 import math
@@ -29,7 +30,7 @@ from sim_fidelity.plant import state_poses_from_base_link  # noqa: E402
 FIXTURE = os.path.join(HERE, '..', '..', '..', 'src', 'pure_pursuit', 'test', 'data', 'flank_stop_rb2_20261111-152132.npz')
 TRACK = 'car2_course_2026_11_11'
 CAR = 'rb2'
-SHIFT_LEFT = 0.05      # m, see the module docstring
+SHIFT_LEFT = 0.042     # m, see the module docstring
 SEEDS = (12345, 12346)
 
 
@@ -169,3 +170,79 @@ def test_the_mirror_stops_when_the_wall_is_inside_the_creep_margin():
 
 def test_the_mirror_stops_when_steering_toward_the_wall():
     assert rv.apply_map_safety(wall_right_scan(0.18), -0.3, 2.0, car_id=CAR)[1:] == (0.0, 'stop')
+
+
+# --- Creep past tier 0 (2026-12-01). From the stop above, the creep lifts the body just past
+# emergency_stop_clearance (3 cm) while the tracking law holds full lock left. Tier 1's swept-path band
+# (racing_math.swept_path_clearance) then reads the wall alongside the OUTSIDE of that turn as 0.0 free,
+# and _emergency_escape refuses below emergency_escape_clearance (10 cm): the car latched again after
+# 0.09-0.13 m. The body's own rectangle moves away from that wall, so the creep continues. ---
+
+FULL_LEFT = 0.42        # rad, car 2's autonomy steering cap (calibration/pure_pursuit.yaml)
+GAP_PAST_TIER0 = 0.05   # m off the body: above emergency_stop_clearance, below emergency_escape_clearance
+
+
+def wall_past_tier0():
+    return wall_right_scan(body_half_width() + GAP_PAST_TIER0)
+
+
+def test_precondition_the_band_counts_a_wall_alongside_the_outside_of_the_turn():
+    # The finding this fix answers; if the band stops tripping here, these tests no longer cover it.
+    scan = wall_past_tier0()
+    params = rv.PURE_PURSUIT_PARAMS
+    body = rv._footprint_clearance(scan, params)
+    assert float(params['emergency_stop_clearance']) < body < float(params['emergency_escape_clearance'])
+    assert rv._arc_clearance(scan, FULL_LEFT, FULL_LEFT, params) < float(params['emergency_arc_clearance'])
+    assert rv._arc_clearance(scan, 0.0, 0.0, params) == math.inf   # straight along it: clear
+
+
+@pytest.mark.parametrize('escape_speed', [0.25, 0.18])   # m/s: shipped, and one that is not the shipped constant
+def test_the_mirror_keeps_creeping_when_only_the_band_trips(escape_speed):
+    scan = wall_past_tier0()
+    params = rv.PURE_PURSUIT_PARAMS
+    saved = params['emergency_escape_speed']
+    params['emergency_escape_speed'] = escape_speed
+    try:
+        steering, speed, result = rv.apply_map_safety(scan, FULL_LEFT, 2.0, car_id=CAR)
+    finally:
+        params['emergency_escape_speed'] = saved
+    assert result == 'creep'
+    assert steering == FULL_LEFT          # steering left to the tracking law
+    assert speed == pytest.approx(escape_speed, abs=1e-12)  # m/s: the escape crawl speed, not a second knob
+
+
+def test_the_mirror_latches_past_tier0_with_creep_off():
+    scan = wall_past_tier0()
+    params = rv.PURE_PURSUIT_PARAMS
+    saved = params['flank_creep_length']
+    params['flank_creep_length'] = 0.0
+    try:
+        assert rv.apply_map_safety(scan, FULL_LEFT, 2.0, car_id=CAR)[1:] == (0.0, 'stop')
+    finally:
+        params['flank_creep_length'] = saved
+
+
+def test_the_mirror_stops_past_tier0_when_the_rack_still_points_at_the_wall():
+    # The commanded arc is clear but the rack is still at full right lock: that arc sweeps the wall.
+    assert rv.apply_map_safety(wall_past_tier0(), FULL_LEFT, 2.0, car_id=CAR,
+                               applied_steering=-FULL_LEFT)[1:] == (0.0, 'stop')
+
+
+def test_the_mirror_stops_past_tier0_when_steering_toward_the_wall():
+    assert rv.apply_map_safety(wall_past_tier0(), -FULL_LEFT, 2.0, car_id=CAR)[1:] == (0.0, 'stop')
+
+
+def test_the_mirror_stops_past_tier0_when_the_cone_backstop_trips():
+    # A return 0.245 m dead ahead (inside emergency_hard_stop_distance 0.25 m, 3.5 cm off the body's front edge,
+    # so tier 0 does not fire): never creep into it. The body sweep already refuses it, so this checks the
+    # outcome; the cone gate itself is a second, redundant guard.
+    scan = wall_past_tier0()
+    lidar = rv._lidar()
+    angles = lidar.angle_min + np.arange(lidar.num_beams) * lidar.angle_increment
+    scan = np.where(np.abs(angles) <= math.radians(3.0), 0.245, scan)
+    assert rv._footprint_clearance(scan, rv.PURE_PURSUIT_PARAMS) > float(rv.PURE_PURSUIT_PARAMS['emergency_stop_clearance'])
+    assert rv.apply_map_safety(scan, FULL_LEFT, 2.0, car_id=CAR)[1:] == (0.0, 'stop')
+
+
+def test_the_mirror_stops_past_tier0_on_a_non_finite_steering():
+    assert rv.apply_map_safety(wall_past_tier0(), math.nan, 2.0, car_id=CAR)[2] == 'stop'

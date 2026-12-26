@@ -255,6 +255,9 @@ def test_arc_guard_backs_off_a_turn_whose_arc_is_blocked(node):
     # 2026-11-12-post-race-speed-program.md section 1.2, Task 2) removes, so
     # the creep is switched off here (ruled by the tech lead, 2026-11-12).
     node.flank_creep_length = 0.0
+    # The near-wall speed (docs/gap-follow.md#near-wall-speed, 2026-12-24) removes the
+    # same latch: the body itself, 3 cm wider a side, clears this corner. Off too.
+    node.near_wall_speed = 0.0
     scan = _raycast(_left_turn(0.25, 1.15, corner_x=0.6))
     node.enable_arc_guard = False
     unguarded = _drive(node, scan, speed=0.5)
@@ -317,7 +320,9 @@ def _blocked_turn_with_flank_creep(node, blocker_x=None):
 
 def test_unguarded_blocked_turn_creeps_with_flank_creep_on(node):
     # Same scene as above: the swept band reads 0 (the latch) but the body's own
-    # rectangle is clear for 0.5 m along the commanded arc, so it crawls.
+    # rectangle is clear for 0.5 m along the commanded arc, so it crawls. The
+    # near-wall speed (2026-12-24) would answer first and allow more: off here.
+    node.near_wall_speed = 0.0
     cmd, body, swept = _blocked_turn_with_flank_creep(node)
     assert body == math.inf, 'precondition: the body arc is free'
     assert swept == 0.0, 'precondition: the flank-latch geometry'

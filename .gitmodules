@@ -13,7 +13,9 @@
 [submodule "src/realsense-ros"]
 	path = src/realsense-ros
 	url = https://github.com/realsenseai/realsense-ros.git
-	branch = ros2-master
+	# A release branch, not ros2-master: the driver must not get ahead of the
+	# apt librealsense2 on the car. See docs/realsense-camera.md.
+	branch = r/4.58.4
 [submodule "src/racerbot_a"]
 	path = src/racerbot_a
 	url = https://github.com/sfu-racerbot/racerbot_a.git

@@ -6,6 +6,7 @@ from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, Opaq
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from pure_pursuit import time_trial
 from ramp_support.settings import DRIVER_PARAMETERS
 from racerbot_car.layers import effective_values, layered, launch_car_id
 
@@ -47,6 +48,13 @@ def generate_launch_description():
                     'pursuit in the comparison harness (docs/sim-validation.md).'
     )
 
+    time_trial_arg = DeclareLaunchArgument(
+        'time_trial', default_value='false',
+        description='true: one car against the clock. Turns off everything that assumes another car: '
+                    'following, overtaking and pass planning. It still brakes for anything in its path. '
+                    'Never with another car on the track.'
+    )
+
     ramps_arg = DeclareLaunchArgument(
         'ramps', default_value='false',
         description='true: a course with ramps. Starts ramp_node and drives on its scan and speed limit; needs the IMU stack (race_launch.py starts it). '
@@ -66,6 +74,7 @@ def generate_launch_description():
                 *config_layers,
                 {'waypoints_file': LaunchConfiguration('waypoints_file'),
                  'steering_law': LaunchConfiguration('steering_law')},
+                time_trial.overrides(LaunchConfiguration('time_trial').perform(context)),
                 DRIVER_PARAMETERS if ramps else {},
             ],
         )]
@@ -74,4 +83,4 @@ def generate_launch_description():
                 get_package_share_directory('ramp_support'), 'launch', 'ramp_launch.py'))))
         return actions
 
-    return LaunchDescription([waypoints_arg, steering_law_arg, ramps_arg, OpaqueFunction(function=nodes)])
+    return LaunchDescription([waypoints_arg, steering_law_arg, time_trial_arg, ramps_arg, OpaqueFunction(function=nodes)])

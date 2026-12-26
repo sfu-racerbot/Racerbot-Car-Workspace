@@ -12,13 +12,15 @@ from sensor_msgs.msg import JointState  # noqa: E402
 
 from gap_follow.gap_follow_node import GapFollowNode  # noqa: E402
 
+TEST_ONLY_DRIVE = ['-p', 'drive_topic:=/test_only/drive']   # last in every rclpy.init: test_gap_follow_node.py
+
 
 @pytest.fixture
 def make():
     nodes = []
 
     def build(*extra):
-        rclpy.init(args=['--ros-args', *extra, '-p', 'drive_topic:=/test_only/drive'])
+        rclpy.init(args=['--ros-args', *extra, *TEST_ONLY_DRIVE])
         node = GapFollowNode()
         nodes.append(node)
         assert node.drive_pub.topic_name == '/test_only/drive'

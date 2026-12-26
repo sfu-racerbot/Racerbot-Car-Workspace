@@ -95,6 +95,26 @@ def test_level_beams_match_gyms_own(plant):
     assert abs(np.median(mine - gyms)) < 0.005
 
 
+def test_level_walls_are_the_exact_flat_lidars_own(plant):
+    """With and without a measured wall offset: the same beams the flat simulator casts, not half a cell longer."""
+    from sim_fidelity.exact_lidar import wall_scan
+    p = plant(T.Terrain())
+    p.reset(at(-3.0, yaw=0.1))
+    simulator = p.env.unwrapped.sim
+    field = simulator.scan_sims[0]
+    angles = field.angle_min + np.arange(field.num_beams) * field.angle_increment
+    beams = np.column_stack((np.cos(angles), np.sin(angles), np.zeros(angles.size)))
+    free = np.ascontiguousarray(np.asarray(field.map_img) > 0)
+    for offset in (0.0, 0.02):
+        field.wall_offset = offset
+        flat = wall_scan(np.asarray(simulator._lidar_pose_from_base(simulator.state.poses[0]), dtype=float),
+                         float(field.angle_min), float(field.angle_increment), field.num_beams, free, field.orig_x,
+                         field.orig_y, field.orig_c, field.orig_s, field.map_resolution, 25.0, offset)
+        mine, kinds = p.cast_from(0, p.calibration.lidar_offset_x, 0.11, beams, 25.0)
+        assert np.all(kinds == T.HIT_WALL)
+        np.testing.assert_allclose(mine, flat, atol=1e-3)     # 1 mm
+
+
 # --- what the LiDAR meets ---------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize('height', [0.11, 0.14])

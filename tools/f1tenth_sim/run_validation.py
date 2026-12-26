@@ -308,7 +308,8 @@ def _flank_creep_clear(scan, steering: float, body_clearance: float, params) -> 
     body_clearance_fov_deg window (sanitized as _sanitized_window: NaN 0, inf max_range; validity from
     the raw ranges)."""
     length = float(params.get('flank_creep_length', 0.0))
-    if not (length > 0.0 and float(params['emergency_escape_speed']) > 0.0 and body_clearance > 0.0):
+    if not (length > 0.0 and float(params['emergency_escape_speed']) > 0.0 and body_clearance > 0.0
+            and math.isfinite(steering)):
         return False
     lo, hi = cone_indices(math.radians(float(params['body_clearance_fov_deg'])) / 2.0, _CAR_ID)
     if hi <= lo:
@@ -387,11 +388,18 @@ def apply_map_safety(scan, steering: float, speed: float, car_id=None, *,
     arc = _arc_clearance(scan, steering, applied, params)
     distance = closest_valid(
         scan, math.radians(float(params['safety_fov_deg']) / 2.0), _CAR_ID)
-    if (arc < float(params['emergency_arc_clearance'])
-            or distance < float(params['emergency_hard_stop_distance'])):
+    cone_trip = distance < float(params['emergency_hard_stop_distance'])
+    if arc < float(params['emergency_arc_clearance']) or cone_trip:
         crawl = _emergency_escape(scan, body, float(params['emergency_escape_clearance']), params)
         if crawl is not None:
             return crawl[0], crawl[1], "escape"
+        # pure_pursuit_node's tier-1 flank creep (2026-12-01): the swept-path band counts a wall alongside
+        # the outside of a tight turn as already in the path, so a car that crept just past
+        # emergency_stop_clearance latched again short of emergency_escape_clearance. Only the arc tripped,
+        # and the body's own rectangle is clear along both arcs: keep creeping.
+        if not cone_trip and (_flank_creep_clear(scan, steering, body, params)
+                              and _flank_creep_clear(scan, applied, body, params)):
+            return steering, float(params['emergency_escape_speed']), "creep"
         return steering, 0.0, "stop"
     return steering, speed, "none"
 

@@ -150,7 +150,7 @@ def generate_launch_description():
     from launch.launch_description_sources import PythonLaunchDescriptionSource
     from launch.substitutions import LaunchConfiguration
     from launch_ros.actions import Node
-    from pure_pursuit import run_commands
+    from pure_pursuit import run_commands, time_trial
     from pure_pursuit.race_line import line_problem
     from racerbot_car.layers import effective_values, layered, launch_car_id
     from ramp_support.settings import DRIVER_PARAMETERS
@@ -191,6 +191,11 @@ def generate_launch_description():
     start_arg = DeclareLaunchArgument(
         'start', default_value='anywhere', choices=run_commands.START_MODES,
         description='anywhere: find the car from LiDAR; start_pose: use the mapping stop.')
+    time_trial_arg = DeclareLaunchArgument(
+        'time_trial', default_value='false',
+        description='true: one car against the clock. Turns off everything that assumes another car: '
+                    'following, overtaking and pass planning. It still brakes for anything in its path. '
+                    'Never with another car on the track.')
     ramps_arg = DeclareLaunchArgument(
         'ramps', default_value='false',
         description='true: a course with ramps. Starts ramp_node and drives on its scan and speed limit; needs imu:=true, '
@@ -238,6 +243,8 @@ def generate_launch_description():
                 launch_arguments={'hardware': hardware, 'publish_odom_tf': 'false',
                                   **({'remove_gravity': 'true'} if ramps else {})}.items()))
         steering_law = LaunchConfiguration('steering_law').perform(context)
+        solo = LaunchConfiguration('time_trial').perform(context)
+        solo_overrides = time_trial.overrides(solo)
         seeder = None
         if not run_dir:
             localize = [IncludeLaunchDescription(PythonLaunchDescriptionSource(
@@ -280,6 +287,7 @@ def generate_launch_description():
                     'pure_pursuit_launch.py')),
                 launch_arguments={'waypoints_file': waypoints,
                                   'steering_law': steering_law,
+                                  'time_trial': solo,
                                   'ramps': str(ramps).lower()}.items(),
             )
         else:
@@ -295,7 +303,7 @@ def generate_launch_description():
                 name='pure_pursuit_node', output='screen',
                 parameters=[*pp_layers, {
                     'waypoints_file': waypoints, 'steering_law': steering_law,
-                    'opponent_detection_settle_sec': 0.0},
+                    'opponent_detection_settle_sec': 0.0}, solo_overrides,
                     DRIVER_PARAMETERS if ramps else {}])
             if ramps:       # pure_pursuit_launch.py starts it in the other case
                 localize.append(IncludeLaunchDescription(
@@ -319,5 +327,5 @@ def generate_launch_description():
             OnProcessExit(target_action=seeder, on_exit=after_seed))]
 
     return LaunchDescription([waypoints_arg, run_dir_arg, profile_arg, steering_law_arg, seed_arg, start_arg,
-                              ramps_arg,
+                              time_trial_arg, ramps_arg,
                               *imu_args, OpaqueFunction(function=layers)])

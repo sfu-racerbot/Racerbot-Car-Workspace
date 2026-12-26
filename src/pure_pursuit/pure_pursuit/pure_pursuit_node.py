@@ -69,6 +69,7 @@ from std_msgs.msg import String
 from drive_intent import predict, schema
 from drive_intent.throttle import FailureLatch, IntentThrottle
 from pure_pursuit import following, launch_scale, live_tuning, pass_completion, pass_planner, racing_math, tracking_laws
+from pure_pursuit import time_trial
 from ramp_support.core import RampLimit
 from pure_pursuit.opponent_gate import OpponentGate, WallDistance
 
@@ -349,6 +350,8 @@ class PurePursuitNode(Node):
 
         # --- Opponent detection, tracking, and overtaking -- see
         # docs/racing-autonomy.md's "Racing against opponents" ---
+        # One car against the clock: forces every switch in time_trial.NO_OTHER_CARS off.
+        self.declare_parameter('time_trial', False)
         self.declare_parameter('enable_opponent_overtake', True)
         self.declare_parameter('enable_opponent_following', False)
         self.declare_parameter('enable_local_pass_planner', False)
@@ -614,6 +617,11 @@ class PurePursuitNode(Node):
         # Stage 2: racing passes (pass_planner.py). Needs following and LiDAR
         # safety; never the legacy offset pass (enable_opponent_overtake).
         self.enable_local_pass_planner = bool(self.get_parameter('enable_local_pass_planner').value)
+        self.time_trial = bool(self.get_parameter('time_trial').value)
+        if self.time_trial:
+            # Whatever the config layers or the launch line said.
+            for name, value in time_trial.NO_OTHER_CARS.items():
+                setattr(self, name, value)
         self.pass_speed_uncertainty = float(self.get_parameter('pass_speed_uncertainty').value)
         self.pass_clear_margin = float(self.get_parameter('pass_clear_margin').value)
         self.pass_standoff = float(self.get_parameter('pass_standoff').value)
@@ -978,6 +986,9 @@ class PurePursuitNode(Node):
             name: self.get_parameter(name).value
             for name in tuple(self._tunables) + live_tuning.PURE_PURSUIT_INVARIANT_CONTEXT
         }
+        if self.time_trial:
+            self._tunable_values.update(
+                {name: off for name, off in time_trial.NO_OTHER_CARS.items() if name in self._tunable_values})
         self.declare_parameter(
             'live_tunable_spec',
             live_tuning.spec_json('pure_pursuit_node', live_tuning.PURE_PURSUIT_TUNABLES),
@@ -1144,6 +1155,7 @@ class PurePursuitNode(Node):
             f"{'ENABLED (LB must be held)' if self.enable_deadman else 'DISABLED'}, "
             f"obstacle avoidance {'ON' if self.enable_obstacle_avoidance else 'OFF'}, "
             f"opponent overtaking {'ON' if self.enable_opponent_overtake else 'OFF'}, "
+            f"{'TIME TRIAL: no other cars assumed, ' if self.time_trial else ''}"
             f"decision logs every {self.decision_log_period_sec:.1f}s "
             "(plus immediate state changes).")
 
@@ -1272,6 +1284,11 @@ class PurePursuitNode(Node):
                            "law is built once at startup and cannot be changed "
                            "while the node is running")
             requested[parameter.name] = parameter.value
+
+        reason = time_trial.refusal(self.time_trial, requested)
+        if reason is not None:
+            self.get_logger().warn(f'live tune rejected: {reason}')
+            return SetParametersResult(successful=False, reason=reason)
 
         accepted, reason = live_tuning.review(
             self._tunables, requested, self._tunable_values,
@@ -2231,6 +2248,38 @@ class PurePursuitNode(Node):
         valid = np.isfinite(window) & (window > 0.0) & (window >= scan.range_min)
         return racing_math.minimum_footprint_clearance(window, valid, boundaries)
 
+    def _flank_creep_clear(self, scan: LaserScan, body_clearance: float, steerings) -> bool:
+        """Flank creep's gate: creep is on (flank_creep_length and
+        emergency_escape_speed positive), the body is not touching
+        (body_clearance > 0), and racing_math.body_arc_free_distance finds the
+        body rectangle, widened by flank_creep_margin a side, clear for
+        flank_creep_length along the arc of every steering angle in
+        ``steerings``, over the body_clearance_fov_deg window. Unlike
+        swept_path_clearance, a return alongside the body is not an obstacle
+        unless the body moves into it."""
+        if not (self.flank_creep_length > 0.0 and self.emergency_escape_speed > 0.0
+                and body_clearance > 0.0):
+            return False
+        lo_idx, hi_idx = self._fov_indices(scan, self.body_clearance_fov_deg)
+        window = self._sanitized_window(scan, lo_idx, hi_idx)
+        if window.size == 0:
+            return False
+        angles = scan.angle_min + np.arange(lo_idx, hi_idx + 1) * scan.angle_increment
+        raw = np.asarray(scan.ranges[lo_idx:hi_idx + 1], dtype=np.float64)
+        valid = np.isfinite(raw) & (raw > 0.0) & (raw >= scan.range_min)
+        for steering in steerings:
+            if not math.isfinite(steering):
+                return False
+            free = racing_math.body_arc_free_distance(
+                window, valid, angles, math.tan(steering) / self.wheelbase,
+                self.car_width / 2.0 + self.flank_creep_margin,
+                self.car_length, self.wheelbase,
+                self.laser_offset_x, self.laser_offset_y,
+                max_length=self.flank_creep_length)
+            if free != math.inf:
+                return False
+        return True
+
     def _arc_clearance(self, scan: LaserScan, desired_steering: float) -> float:
         """Free distance along the body's swept path, for Tier 1.
 
@@ -2540,32 +2589,16 @@ class PurePursuitNode(Node):
             # the tracking law. rb2 20261111-152132 stopped for 30.5 s this
             # way (19.0-49.5 s). Touching, or steering into the wall, still
             # stops: the arc check sees the body reach it.
-            if (not directional and self.flank_creep_length > 0.0
-                    and self.emergency_escape_speed > 0.0
-                    and body_clearance > 0.0):
-                lo_idx, hi_idx = self._fov_indices(scan, self.body_clearance_fov_deg)
-                window = self._sanitized_window(scan, lo_idx, hi_idx)
-                if window.size > 0:
-                    angles = scan.angle_min + np.arange(lo_idx, hi_idx + 1) * scan.angle_increment
-                    raw = np.asarray(scan.ranges[lo_idx:hi_idx + 1], dtype=np.float64)
-                    valid = np.isfinite(raw) & (raw > 0.0) & (raw >= scan.range_min)
-                    free = racing_math.body_arc_free_distance(
-                        window, valid, angles,
-                        math.tan(desired_steering) / self.wheelbase,
-                        self.car_width / 2.0 + self.flank_creep_margin,
-                        self.car_length, self.wheelbase,
-                        self.laser_offset_x, self.laser_offset_y,
-                        max_length=self.flank_creep_length)
-                    if free == math.inf:
-                        return (
-                            None,
-                            self.emergency_escape_speed,
-                            'flank_creep',
-                            f"{body_contact_detail}, but the body is not touching "
-                            f"({body_clearance:.3f}m) and its own arc is clear for "
-                            f"{self.flank_creep_length:.2f}m -- crawling away at "
-                            f"{self.emergency_escape_speed:.2f}m/s rather than latching stopped",
-                        )
+            if not directional and self._flank_creep_clear(scan, body_clearance, (desired_steering,)):
+                return (
+                    None,
+                    self.emergency_escape_speed,
+                    'flank_creep',
+                    f"{body_contact_detail}, but the body is not touching "
+                    f"({body_clearance:.3f}m) and its own arc is clear for "
+                    f"{self.flank_creep_length:.2f}m -- crawling away at "
+                    f"{self.emergency_escape_speed:.2f}m/s rather than latching stopped",
+                )
             return (None, 0.0, 'body_contact', body_contact_detail)
 
         # Tier 1 (2026-11-07): the body's swept path, or the raw cone backstop.
@@ -2594,6 +2627,29 @@ class PurePursuitNode(Node):
             )
             if escape is not None:
                 return escape
+            # Flank creep past tier 0 (2026-12-01). swept_path_clearance's band
+            # counts a wall alongside the OUTSIDE of a tight turn as already in
+            # the path (any return between the inner radius and the outer front
+            # corner's radius reads 0.0), although the body only moves away from
+            # it. So a car that crept off a flank wall to just past
+            # emergency_stop_clearance tripped here, and emergency_escape refuses
+            # below emergency_escape_clearance: it latched again between the two
+            # (simulator, rb2 20261111-152132's stop with the exact LiDAR; it
+            # moved 0.09-0.13 m in 3 s). Keep creeping while only the arc tripped
+            # and the body's own rectangle, widened by flank_creep_margin, is
+            # clear for flank_creep_length along BOTH arcs tier 1 checks. A
+            # return inside the cone backstop still stops.
+            if not cone_trip and self._flank_creep_clear(
+                    scan, body_clearance, (self.steering_basis, desired_steering)):
+                return (
+                    None,
+                    self.emergency_escape_speed,
+                    'flank_creep',
+                    f"{emergency_detail}, but the body ({body_clearance:.3f}m clear) "
+                    f"sweeps nothing along either arc for {self.flank_creep_length:.2f}m "
+                    f"-- crawling on at {self.emergency_escape_speed:.2f}m/s rather than "
+                    "latching stopped",
+                )
             return (None, 0.0, 'emergency_obstacle', emergency_detail)
 
         # Arc braking cap (2026-11-14): tier 1 stops only once the swept path is inside

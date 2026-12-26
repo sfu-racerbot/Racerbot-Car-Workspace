@@ -9,9 +9,11 @@ import pytest
 
 from pure_pursuit.race_line import line_problem, load_params, planned_limits
 from racerbot_car import venue
+from racerbot_car.layers import effective_config
 
 CAR = 'rb2'
 PLAN = 'auto_map_race_node'
+OWN = effective_config('auto_map_race.yaml', PLAN, CAR)['profile_max_lateral_accel']     # the car's calibration file
 
 
 @pytest.fixture
@@ -73,7 +75,8 @@ def test_going_back_to_the_cars_own_settings_catches_a_faster_line(floor, run):
     floor(3.8)
     build(run)
     floor(None)
-    assert '3.8 against 3.2' in line_problem(run, CAR)
+    assert OWN < 3.8, 'precondition: the measured floor was the grippier one'
+    assert f'3.8 against {OWN}' in line_problem(run, CAR)
 
 
 def test_a_line_that_does_not_say_is_refused_once_the_floor_is_measured(floor, run):
@@ -95,4 +98,4 @@ def test_a_line_that_brakes_too_late_for_today_is_refused(floor, run, later, ref
 def test_simulators_can_leave_the_venue_out(floor):
     floor(2.4)
     assert load_params(CAR)['profile_max_lateral_accel'] == 2.4
-    assert load_params(CAR, venue=False)['profile_max_lateral_accel'] == 3.2
+    assert load_params(CAR, venue=False)['profile_max_lateral_accel'] == OWN != 2.4

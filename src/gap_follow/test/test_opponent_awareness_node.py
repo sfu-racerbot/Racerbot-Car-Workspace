@@ -127,6 +127,31 @@ def test_off_builds_no_layer_and_reads_none_of_its_values():
         rclpy.shutdown()
 
 
+def test_a_time_trial_builds_no_layer_even_when_awareness_is_asked_for():
+    # Oracle: spec, docs/gap-follow.md#speed-on-the-real-course-2026-10-30: time_trial:=true is one car alone,
+    # whatever any config layer says. Beside a slower car ahead it commands exactly what awareness off does.
+    asked = ('-p', 'enable_opponent_awareness:=true')
+    node, published = _make(*asked, '-p', 'time_trial:=true')
+    try:
+        assert node.opponents is None
+        assert node.enable_opponent_awareness is False
+        trial = _drive(node, published)
+        assert node.opponent_mode is None
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
+    off, _ = _speeds('-p', 'enable_opponent_awareness:=false')
+    followed, mode = _speeds(*asked)
+    assert mode == 'follow'     # precondition: race mode does slow down for this car
+    assert [s for _x, _y, s in trial] == pytest.approx([s for _x, _y, s in off], abs=1e-9)
+    assert followed[-1][2] < trial[-1][2] - 0.2
+
+
+def test_a_time_trial_still_needs_lb():
+    trial, _mode = _speeds('-p', 'time_trial:=true', lb=False, ticks=20)
+    assert all(speed == 0.0 for _x, _y, speed in trial)
+
+
 def test_on_with_a_bad_value_refuses_to_start():
     rclpy.init(args=['--ros-args', *car_config_args(PACKAGED_CONFIG),
                      '-p', 'enable_opponent_awareness:=true',

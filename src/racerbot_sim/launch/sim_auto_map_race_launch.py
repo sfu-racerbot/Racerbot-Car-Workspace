@@ -49,6 +49,8 @@ def generate_launch_description():
                 'config', 'auto_map_race.yaml'),
             description='Shared supervisor base; auto_map_race_launch layers the selected '
                         'car calibration and tuning over it, just as on the car.'),
+        DeclareLaunchArgument('time_trial', default_value='false',
+                              description='As in auto_map_race_launch.py: one car, no other car assumed.'),
         DeclareLaunchArgument('dashboard', default_value='false'),
     ]
 
@@ -75,6 +77,7 @@ def generate_launch_description():
             'mapping_laps': LaunchConfiguration('mapping_laps'),
             'output_directory': LaunchConfiguration('output_directory'),
             'supervisor_config': LaunchConfiguration('supervisor_config'),
+            'time_trial': LaunchConfiguration('time_trial'),
         }.items(),
     )
     dashboard = IncludeLaunchDescription(

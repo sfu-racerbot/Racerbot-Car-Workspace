@@ -41,7 +41,9 @@ After that, follow whichever branch below matches what you're doing.
 
 | Doc | What's in it, and who it's for |
 |---|---|
+| [neural-racer-real-runs.md](neural-racer-real-runs.md) | Score the simulated driver on recorded commands and compare a speed-dependent correction without driving either car. |
 | [launchstart.md](launchstart.md) | The daily cheat sheet: one copy-paste command per mode (drive, gap_follow, map a course in 3 laps, race on the saved map, dashboard, record, simulator, stop), with what you see when it works. For anyone running the car today. |
+| [console.md](console.md) | The `racerbot` terminal menu: one screen for the car's state (hardware, what's driving, LB, battery, sensors, Jetson load), the hardware check and the run list. Watch only for now. Install once per car. |
 | [operations.md](operations.md) | Step-by-step procedures: driving, mapping, localizing, running autonomy, racing, shutting down. For anyone actually using the car. |
 | [sim-validation.md](sim-validation.md) | Test your driving code against simulated physics without the car, and watch it on the dashboard from your laptop. For anyone who changed driving code and wants to know if it works. |
 | [run-diagnostics.md](run-diagnostics.md) | Recording a run so it can be diagnosed afterwards, plus the AI-agent prompt template. For anyone debugging a run that went wrong. |
@@ -75,7 +77,7 @@ After that, follow whichever branch below matches what you're doing.
 | [gap-follow.md](gap-follow.md) | What changed in `gap_follow` in October 2026 (swept-path clearance, arc guard, corner setup): what each does, how to turn it off, the simulator results, and the order to bring it up on the car. Read before running `gap_follow`. |
 | [localization.md](localization.md) | Where the car's position estimate comes from, why it used to arrive late, what was tuned, and what would improve it next. For anyone whose car is slow to know where it is, or whose map will not close. |
 | [web-dashboard.md](web-dashboard.md) | The browser dashboard on car 1 (`rb1`): starting it, opening it at dashboard.sfuracerbot.ca, car 1's settings file, the live-tuning contract with the driving nodes, and reinstalling the bridge's boot service. The full manual moved to the `src/web_dashboards` submodule; this page links it. Safe to run alongside anything. |
-| [foxglove-bridge.md](foxglove-bridge.md) | foxglove_bridge for Lichtblick (moved to the `src/web_dashboards` submodule; this page links it): what a remote user can see and change, and why they can publish to **no topic at all**. For anyone opening Lichtblick, or changing what it may do. |
+| [foxglove-bridge.md](foxglove-bridge.md) | foxglove_bridge for Lichtblick (moved to the `src/web_dashboards` submodule; this page links it): what a remote user can see, and why Lichtblick is **view only**. For anyone opening Lichtblick, or changing what it may do. |
 | [ramps.md](ramps.md) | What a ramp does to the car, how to drive a course with ramps, its floor test, how the simulators drive one, and what is still a guess. For anyone racing or training on a course with ramps. |
 | [simulator.md](simulator.md) | The no-ROS simulator that tests controller *math* directly. |
 | [ros-simulator.md](ros-simulator.md) | The same physics behind the real ROS topics, so whole launch files can be validated without the car. Includes the interlock that stops it running beside real hardware. For the step-by-step workflow, see [sim-validation.md](sim-validation.md). |

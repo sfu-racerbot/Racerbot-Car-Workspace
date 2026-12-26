@@ -7,6 +7,7 @@ to the real node at their recorded 25 ms cadence with LB held. The recorded scan
 checks the decision to start one, and the timing of it. Needs ROS sourced.
 """
 import os
+import sys
 
 import numpy as np
 import pytest
@@ -18,10 +19,15 @@ from gap_follow.gap_follow_node import GapFollowNode
 from racerbot_car.layers import layered
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', '..', '..', 'tools', 'f1tenth_sim'))
+import gap_mirror  # noqa: E402
+
 FIXTURE = os.path.join(HERE, 'data', 'nose_in_rb2_20261111-142254.npz')
 CONFIG = os.path.join(HERE, '..', 'config', 'gap_follow.yaml')
 DT = 0.025
 TEST_ONLY_DRIVE = ['-p', 'drive_topic:=/test_only/drive']
+ON = ['-p', 'enable_reverse_escape:=true']
+ALONE = ['-p', 'enable_opponent_awareness:=false']      # as that run was driven: a time trial
 
 
 def replay(monkeypatch, extra):
@@ -65,16 +71,21 @@ def stop_index(data):
     return int(moving[-1] + 1 + np.flatnonzero(v[moving[-1] + 1:] < 0.1)[0])
 
 
-def test_with_the_feature_on_the_first_reverse_comes_one_second_after_the_stop(monkeypatch):
-    data, sent = replay(monkeypatch, ['-p', 'enable_reverse_escape:=true'])
+def test_with_the_feature_on_the_first_reverse_comes_half_a_second_after_the_stop(monkeypatch):
+    data, sent = replay(monkeypatch, [*ON, *ALONE])
     stop = stop_index(data)
     first = next(i for i, s in enumerate(sent) if s < 0.0)
     # recorded measurement: stopped from the 104.7 s mark (fixture 104.1) with 0.43 m of LiDAR range (0.22 m
-    # from the bumper); the machine waits wait_sec 1.0 s after the first blocked, stopped tick.
-    assert 1.0 <= (first - stop) * DT <= 1.2, (first - stop) * DT                   # s
+    # from the bumper); the machine waits wait_sec 0.5 s after the first blocked, stopped tick.
+    assert 0.5 <= (first - stop) * DT <= 0.7, (first - stop) * DT                   # s
     assert max(s for s in sent[first:first + 10]) <= 0.0
     assert min(sent[first:first + 10]) >= -0.30 - 1e-12                              # m/s
     assert all(s >= 0.0 for s in sent[:first])
+
+
+def test_with_other_cars_on_the_track_it_never_backs_up(monkeypatch):
+    _data, sent = replay(monkeypatch, ON)                    # shipped: opponent awareness on
+    assert min(sent) >= 0.0
 
 
 def test_with_the_feature_off_the_same_replay_never_goes_negative(monkeypatch):
@@ -89,3 +100,37 @@ def test_the_recorded_car_was_stopped_for_over_two_seconds_with_zero_commands(mo
     data, sent = replay(monkeypatch, [])
     stop = stop_index(data)
     assert all(s == 0.0 for s in sent[stop + 5:stop + 80])                           # 2 s of zero command
+
+
+class _Lidar:
+    def __init__(self, data):
+        self.angle_min, self.angle_increment = float(data['angle_min']), float(data['angle_increment'])
+        self.range_min = float(data['range_min'])
+
+
+def mirror_replay(data, **changes):
+    controller = gap_mirror.GapController({**gap_mirror.node_params(car_id='rb2'), **changes}, _Lidar(data))
+    return [controller.command(np.asarray(scan, dtype=float), float(v), i)[1]
+            for i, (scan, v) in enumerate(zip(data['ranges'], data['odom_speeds']))]
+
+
+def test_the_simulators_controller_reverses_when_the_node_does(monkeypatch):
+    # Every simulator number in docs/gap-follow.md#reverse-escape comes from gap_mirror.
+    data, sent = replay(monkeypatch, [*ON, *ALONE])
+    mirrored = mirror_replay(data, enable_reverse_escape=True, enable_opponent_awareness=False)
+    node_ticks = [i for i, s in enumerate(sent) if s < 0.0]
+    mirror_ticks = [i for i, s in enumerate(mirrored) if s < 0.0]
+    # Two scans of slack: the node times the wait by the recorded scan stamps, the mirror counts 25 ms a scan.
+    assert node_ticks and abs(node_ticks[0] - mirror_ticks[0]) <= 2 and abs(len(node_ticks) - len(mirror_ticks)) <= 2
+    assert {sent[i] for i in node_ticks} == {mirrored[i] for i in mirror_ticks} == {-0.30}
+
+
+@pytest.mark.parametrize('changes', [{}, {'enable_reverse_escape': True}])
+def test_the_simulators_controller_does_not_reverse_as_shipped_or_with_other_cars(changes):
+    data = np.load(FIXTURE)
+    assert min(mirror_replay(data, **changes)) >= 0.0
+
+
+def test_the_simulators_defaults_for_old_parameter_files_are_the_shipped_values():
+    shipped = gap_mirror.node_params(car_id='rb2')
+    assert {name: shipped[name] for name in gap_mirror.REVERSE_DEFAULTS} == gap_mirror.REVERSE_DEFAULTS

@@ -36,6 +36,8 @@ They were first driven on car 2 on 2026-10-19. That run had no contact, but car 
 23. [Speed on the real course (2026-10-30)](#speed-on-the-real-course-2026-10-30) — why it stopped mid-lap, the fix, and `time_trial:=true`
 24. [Reverse escape](#reverse-escape) — backing out of a nose-in stop; off by default
 25. [Static confirmation](#static-confirmation) — not following what the range rate says is a wall
+26. [Near-wall speed](#near-wall-speed) — not crawling beside a wall the car is not driving into
+27. [Keeping the way out ahead](#keeping-the-way-out-ahead) — not leaving it for an opening beside the car that may not be there
 
 ## Highlights
 
@@ -233,6 +235,9 @@ Each feature has a switch in `src/gap_follow/config/gap_follow.yaml`:
 |---|---|---|
 | `enable_swept_clearance` | `true` | Speed is limited by the closest reading in the ±30° forward cone again, as before. |
 | `enable_arc_guard` | `true` | The car steers exactly where the gap logic says. |
+| `near_wall_speed` | `1.0` (since 2026-12-24; was none) | `0.0`: the car crawls or stops beside a wall as before. See [Near-wall speed](#near-wall-speed). |
+| `gap_keep_ahead_deg` | `50.0` (since 2026-12-25; was none) | `0.0`: the best-scoring opening wins wherever it is, as before. See [Keeping the way out ahead](#keeping-the-way-out-ahead). |
+| `opponent_follow_hold_min_travel` | `0.8` (since 2026-12-24; was none) | `0.0`: a wall briefly mistaken for a car is followed for another second, as before. See [A stopped car or a wall](#a-stopped-car-or-a-wall). |
 | `enable_corner_setup` | `false` (since 2026-10-27; was `true`) | Shipped off: no move to the outside before a turn. Corridor centering works as before. To turn it on, set it to `true` in the YAML and restart. |
 | `narrow_corridor_speed` | `3.571` (since 2026-10-27; was `2.5`) | Set it to `max_speed` or above to turn the narrow-corridor slowdown off. |
 | `ttc_path_margin` | `0.05` | Set to `0.18` (the old value, `safety_margin`) for the TTC corridor as it was on 2026-10-19. Never above `safety_margin`; the node refuses to start. |
@@ -406,7 +411,7 @@ The layer works out the rectangle's centre from that visible face, using the car
 
 `opponent_radius` (0.30 m) is now only the rear cutoff. A moving car more than 0.30 m behind this car's base link (the rear axle) is ignored.
 
-**The follow hold.** Once a car has counted as moving, this car keeps following it for 1.0 s after the car drops below 0.3 m/s (`opponent_stopped_release_sec`). After that the car is an ordinary obstacle. The hold lowers the speed cap only. It never enables a pass, and its value must stay above zero.
+**The follow hold.** Once a car has counted as moving, this car keeps following it for 1.0 s after the car drops below 0.3 m/s (`opponent_stopped_release_sec`). After that the car is an ordinary obstacle. The hold lowers the speed cap only. It never enables a pass, and its value must stay above zero. A wall or post beside the path that was briefly mistaken for a car no longer gets it: see [A stopped car or a wall](#a-stopped-car-or-a-wall).
 
 **The follow memory.** If the car being followed is lost for a moment, the [follow cap](glossary.md#follow-cap) is held for 1.0 s (`opponent_follow_memory_sec`) instead of being dropped. A car is lost when its track is dropped, or when it leaves the band the layer watches.
 
@@ -1565,7 +1570,7 @@ This section describes car 2's course and car 2's runs on 2026-10-30, plus the d
 
 **No car adds to the time trial today.** Car 2's `steering_gain` 0.8 and `max_steering_rate` 4.0 (2026-11-14) were faster on their own simulator suite but were reverted on 2026-11-15: on the race-day floor they made contact on three courses where the shared values do not, and stalled on two more (`tools/f1tenth_sim/floor_matrix.py`; `tools/run_analysis/results/2026-11-14-gap-follow-pace.md`, update 2026-11-15). The per-car table `gap_follow/launch_speed.py` `TIME_TRIAL_BY_CAR` remains, and the time trial always keeps opponent awareness off.
 
-**Never use `time_trial:=true` with another car on the track.** It turns [opponent awareness](#several-cars-at-once) off, and its aim did much worse with two cars in the simulator: 0 of 12 runs finished on `room_2026_07_27`, with wall contacts.
+**Never use `time_trial:=true` with another car on the track.** It turns [opponent awareness](#several-cars-at-once) off, and the node keeps it off whatever its parameters say. Its aim did much worse with two cars in the simulator: 0 of 12 runs finished on `room_2026_07_27`, with wall contacts.
 
 ### What was wrong
 
@@ -1668,7 +1673,7 @@ When all of these hold, the car is "stuck nose-in":
 - LB is held, the odometry is fresh and the car is stopped (under 0.1 m/s);
 - the drive path ended at zero because the clearance (or forward-reserve creep) ceiling is zero, or because there is no safe gap, or because an emergency stop fired with the closest return ahead of the car. A zero from a TTC stop, a follow cap, a flank creep or a stale sensor does not count.
 
-After `reverse_escape_wait_sec` (1.0 s) of that, **if** the rear quarters read clear **and** the car drove forward at least 0.20 m in the last 3 s, it commands straight (steering 0.0) at `reverse_escape_speed` (0.30 m/s) for at most `min(reverse_escape_max_distance, ground driven)`, 0.35 m at most. The distance is the integral of the measured speed, so a car whose wheels do not turn stops at `reverse_escape_max_time` (1.6 s) having gone nowhere. Then it holds zero for 0.3 s, and the normal controller drives again at once; a new reverse has to wait 4 s. At most 2 reverses in a row: after the second the car stays stopped, as today, until it has made 3 m of forward progress.
+After `reverse_escape_wait_sec` (0.5 s, was 1.0) of that, **if** the rear quarters read clear **and** the car drove forward at least 0.20 m in the last 3 s, it commands straight (steering 0.0) at `reverse_escape_speed` (0.30 m/s) for at most `min(reverse_escape_max_distance, ground driven)`, 0.35 m at most. The distance is the integral of the measured speed. The car keeps rolling for a moment after a zero command, so it stops asking `COAST_SEC` (0.35 s of travel) early. A car whose wheels do not turn stops at `reverse_escape_max_time` (1.6 s) having gone nowhere. Then it holds zero for 0.3 s, and the normal controller drives again at once, at 0.8 m/s at most for the first metre, so it does not run wide into what it was stuck on. A new reverse has to wait 4 s. At most 2 reverses in a row: after the second the car stays stopped, as today, until it has made 3 m of forward progress.
 
 The reverse ends immediately, with a zero command, if:
 
@@ -1676,6 +1681,8 @@ The reverse ends immediately, with a zero command, if:
 - the odometry is stale or not finite (it cannot measure the distance, so it does not move);
 - the scan interval cannot be measured (a zero, repeated or older stamp, or scans more than 0.25 s apart): nothing would be counted, so the distance and time limits could never end the reverse;
 - a rear quarter stops reading clear, or the IMU impact latch trips.
+
+With opponent awareness on it never reverses (`reverse_escape_with_other_cars: false`), because another car could be straight behind, where the LiDAR sees nothing.
 
 It is a drive command like any other: it is published from the one `_publish_drive` every scan tick passes through, after the deadman check at the top of `_scan_step`, and the deadman is also passed to the state machine. `/drive_intent` shows state `reverse_escape` with the distance left.
 
@@ -1691,13 +1698,17 @@ Checked in the source, not changed: `ackermann_mux` forwards a command as it is,
 
 ### Turning it on
 
-Not yet. When a car is cleared for it, set `enable_reverse_escape: true` in that car's tuning file with a `# why:` line. The other `reverse_escape_*` values are in `gap_follow.yaml`. The simulators never command a negative speed, so `gap_mirror` does not model it; the numbers in this document do not include it.
+Not yet. When a car is cleared for it, set `enable_reverse_escape: true` in that car's tuning file with a `# why:` line. The other `reverse_escape_*` values are in `gap_follow.yaml`. It then works in a time trial or with `opponent_awareness:=false`, not in a race. `gap_mirror` models it, so the simulators can run it: `--set enable_reverse_escape=true`.
 
 ### The floor-test order
 
-1. Wheels off the ground, full stack up, LB held, something held 0.2 m in front of the LiDAR bumper: the wheels should turn backwards slowly for about 1 s of travel, then stop. Release LB mid-reverse: the wheels stop at once.
-2. On the floor, in open space, against a cardboard box: drive at the box at low speed (`max_speed:=1.0`), let it stop. Expect 1 s of nothing, then it backs about 0.3 m and tries again. Keep a hand on LB.
-3. Put a second box behind the car's rear quarter at about 0.3 m: it must not reverse.
+Start every step in a time trial (`time_trial:=true`) with `enable_reverse_escape: true` in that car's tuning file, except step 5. Nobody stands behind the car.
+
+1. **Wheels off the ground, LB held.** Let the wheels run forward for a second, then hold a box 0.2 m in front of the bumper. Working when the wheels stop, turn slowly backwards for about 1 s, then stop.
+2. **The same again, and let go of LB while the wheels turn backwards.** Working when they stop at once.
+3. **Step 1 again, with a second box held about 0.05 m from the side of the car near its back wheels.** Working when the wheels stop and never turn backwards. The room it needs there is 0.10 m.
+4. **On the floor, in open space:** drive at a cardboard box at low speed (`max_speed:=1.0`) and let the car stop. Working when it waits half a second, backs up about 0.35 m, and drives round the box or tries again.
+5. **Leave out `time_trial:=true`, so opponent awareness is on, and repeat step 4.** Working when it stays stopped.
 
 ## Static confirmation
 
@@ -1724,11 +1735,116 @@ ticks of the wall-following episodes and 1 of 159 ticks of the cars that truly m
 
 What is dropped: only the follow cap and the alongside-abort ceiling that a confirmed track would contribute. It is still an
 obstacle for gap selection, the avoidance footprints, the clearance and flank stops, TTC and the braking ceiling, all of which read the
-scan. The stopped-car hold (`opponent_stopped_release_sec`) and the follow-cap memory (`opponent_follow_memory_sec`) are unchanged,
-except that the memory remembers which track set its cap and forgets it when that track is confirmed static.
+scan. The follow-cap memory (`opponent_follow_memory_sec`) remembers which track set its cap and forgets it when that track is
+confirmed static. The stopped-car hold (`opponent_stopped_release_sec`) has a rule of its own, next.
 
-Known remainder: the hold and the memory of wall tracks that were briefly latched as cars (about a second each time) still set most of
-the follow ticks that are left. Three rules to remove them were measured and rejected (results file): a residual proof of a mover
+### A stopped car or a wall
+
+**Added 2026-12-24. Tested in the simulator and on recorded scans only, not yet on the floor.**
+
+A car that stops in front of us looks exactly like a wall to the test above, so the 1 s stopped-car hold used to ignore the test. Every
+wall or post that had been taken for a car for a moment was then followed at 0.5 m/s for another second. On car 2 this happened at the
+round post in the middle of the U-turn, once every lap.
+
+The two differ in one thing: the car drove there. So the layer adds up each track's radial residual over time, which is how many
+metres the object itself has moved along the line of sight since it was first seen. **Beside this car's own path**, a track that is
+confirmed static keeps the hold only if that travel is at least `opponent_follow_hold_min_travel` (0.8 m). **On the path** (within
+`opponent_follow_lateral`, 0.45 m, of the arc the wheels are on) everything is held as before, because slowing for what the car is
+driving at is right whatever it is.
+
+- Walls and posts in 29 recorded runs: 0.69 m at most.
+- Real cars that were held as static: 1.7 m or more. A leader that rolled 1 m and stopped is still held.
+- The one real object in the runs that lost its hold had been moved about 0.6 m and then stood still. It was treated as an obstacle 0.8 s
+  sooner than before.
+- `0.0` holds every one, the old behaviour.
+
+What it does not touch: a car that is still moving, turning or crossing is followed as before, because the rule only looks at a track
+whose moving flag has dropped and that the range rate calls static. A car stopped in the path is held as before too.
+A released object is still an obstacle for steering, clearance, TTC and the braking ceiling.
+
+A car beside the path that is seen to move less than 0.8 m and then stands still is an obstacle straight away and not followed for the
+extra second. That includes a stopped car the layer loses and finds again, since its travel starts from zero.
+
+Numbers: `tools/run_analysis/results/2026-12-24-stopped-car-or-wall.md`.
+
+### What was tried before
+
+In November the hold and the memory of wall tracks that were briefly latched as cars (about a second each time) set most of
+the follow ticks that were left. Three rules to remove them were measured and rejected then (results file): a residual proof of a mover
 (every wall track is also proven, because the steering-model yaw rate lags in a turn), a duration rule (wall tracks are live movers for
 13-57 scans, real cars for 6-91), and clearing the memory while its source is seen and not moving (the wall tracks are already gone
 when the memory holds).
+
+## Near-wall speed
+
+**Added 2026-12-24. Tested in the simulator and on recorded scans only, not yet on the floor.**
+
+### What was wrong
+
+The car crawled at 0.4 m/s, or stopped, whenever a wall was within about 5 cm of its side, even with room to spare and nothing in its way.
+
+Two speed limits did it. The [swept-path clearance](#swept-path-clearance) counts anything beside the body, inside its 5 cm band, as already in the path. The ±30° forward cone counts a wall the car is turning away from as ahead. The time-to-collision brake can trip on the same wall.
+
+### The new rule
+
+If the body itself, 3 cm wider on each side (`near_wall_margin`), meets nothing on its way, the car may go faster than a crawl. "On its way" means along the arc the wheels are on now and the arc being asked for, for 1 m or the stopping distance, whichever is longer.
+
+| Closest thing to the body | Speed allowed |
+|---|---|
+| 10 cm or more (`near_wall_full_clearance`) | 1.0 m/s (`near_wall_speed`) |
+| 6.5 cm | 0.7 m/s |
+| 3 cm (`near_wall_margin`) | 0.4 m/s, the crawl |
+| under 3 cm | nothing new: the older crawl and stop rules decide |
+
+The rule can only lift those limits, never lower one, and it does nothing while the car is going more than 0.3 m/s over `near_wall_speed`: the car has to brake first.
+
+It looks 130° to each side, so it also sees a wall beside the rear half of the body.
+
+### What did not change
+
+- Letting go of LB, a stale `/joy`, `/scan` or odometry, and contact still stop the car first.
+- Anything the body would reach within that distance is braked for exactly as before.
+- It never starts or continues a [launch boost](#launch-boost).
+
+The map racer does not have this rule. It was tried there: it saved almost no time and car 2 touched walls more often.
+
+### Turning it off or tuning it
+
+Set `near_wall_speed: 0.0` in `gap_follow.yaml` and restart. That gives back the old behaviour exactly.
+
+A `near_wall_margin` of 2 cm saves more time but touched walls more often in the simulator, so it ships at 3 cm. The numbers are in `tools/run_analysis/results/2026-12-24-near-wall-speed.md`.
+
+## Keeping the way out ahead
+
+**Added 2026-12-25. Tested in the simulator and on recorded scans only, not yet on the floor.**
+
+### What was wrong
+
+On 2026-11-11 car 2 stopped nose-in after the same U-turn twice, for 12 and 14 s (runs `20261111-142036` and `-142254`).
+
+It was not slow to see the turn. 1.25 s before it stopped it was aimed at the real way out, ahead of it. Then it left that for an opening at 80° to its left that looked 10 m deep, curled round the post and drove its nose at the inner wall.
+
+That opening was not there. In a hard turn the LiDAR loses most of the wall on the inside of the turn, and gets it back when the car straightens. The likely reason is that the car leans and the LiDAR looks over the wall. That is a guess: nothing on the car recorded the lean.
+
+### The new rule
+
+While the opening the car is driving at is still there, an opening that lies wholly more than 50° to the side (`gap_keep_ahead_deg`) does not replace it, however deep it looks.
+
+"Still there" means it passes the same depth and width checks as before, and its edge is within about 8° of where the car last aimed, because a turning car sees the edge move a little every scan.
+
+### What did not change
+
+- Under 1 m/s, or while following another car, the rule does nothing. A slow car, or one stuck behind another, can still try another way out.
+- When the way ahead closes, the car takes the opening beside it, so a real hairpin is still driven.
+- An opening that reaches to within 50° of the nose can still win on its score.
+- It only chooses between openings that already passed every check. All speed limits and stops are the same, and so is LB.
+
+### Trying it on the floor
+
+Drive car 2 alone in a time trial through a U-turn round a post, 2 or 3 laps, with a hand on LB.
+
+Working when the car goes round the post, straightens, and drives on along the course. Let go of LB if it keeps turning round the post.
+
+### Turning it off
+
+Set `gap_keep_ahead_deg: 0.0` in `gap_follow.yaml` and restart. That gives back the old behaviour exactly. The numbers are in `tools/run_analysis/results/2026-12-25-keep-the-way-ahead.md`.

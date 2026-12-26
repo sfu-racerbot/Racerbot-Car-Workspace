@@ -74,7 +74,7 @@ Configuration loads shared `auto_map_race.yaml`, then the selected car's calibra
 | Planning value | Car 1 | Car 2 |
 |---|---|---|
 | Steering limit | 0.30 rad | 0.38 rad, below its 0.42 rad controller cap |
-| Lateral acceleration, left and right | 2.5 m/s² | 3.2 m/s² |
+| Lateral acceleration, left and right | 2.5 m/s² | 2.8 m/s² |
 | Acceleration / braking | 6.0 / 3.0 m/s² | 4.0 / 3.0 m/s² |
 | Wheel angle / commanded angle | 1.0 | 0.99 |
 
@@ -126,9 +126,9 @@ Four changes work together. Selecting a different steering law alone did not sol
 
    The node and simulator now cap the basis at the target, so falling commands ramp down from the last command without being held up by measured speed.
 3. **Leave room for tracking error near walls.** `race_line_body_floor` is 0.22 m and `race_line_body_floor_tight` is 0.30 m. `min_time_line.body_floor_at` raises the required room as curvature approaches the planning steering limit and holds that requirement for 0.6 m either side. A line that clears a wall exactly can still hit it when the car tracks slightly wide.
-4. **Separate planning grip from the tight-corner ceiling.** Car 2 plans with 3.2 m/s² lateral acceleration and `profile_speed_delay: 0.22` s, allowing for command transport and speed-loop response.
+4. **Separate planning grip from the tight-corner ceiling.** Car 2 plans with 2.8 m/s² lateral acceleration (3.2 before 2026-12-26: on its 2026-11-09 runs it reached 2.6 to 2.8 and ran wide) and `profile_speed_delay: 0.22` s, allowing for command transport and speed-loop response.
 
-   The controller's `max_lateral_accel` slows full-lock turns. It was 2.7 m/s² from 2026-11-07, because 2.9 m/s² wedged at the 06b hairpin on the old lines; it is 3.1 m/s² since 2026-11-09 (next section). The planning value is a floor-model fit, not a claim that the car achieves 3.2 m/s² in every corner.
+   The controller's `max_lateral_accel` slows full-lock turns. It was 2.7 m/s² from 2026-11-07, because 2.9 m/s² wedged at the 06b hairpin on the old lines; it is 3.1 m/s² since 2026-11-09 (next section). The planning value is a floor-model fit, not a claim that the car achieves it in every corner.
 
 ### Faster lines and an earlier throttle, 2026-11-09
 
@@ -225,6 +225,46 @@ The online ceiling stays at the shared 2.5 m/s².
 there was no contact and no safety stop. First laps were 10.65-10.78 s and flying laps 10.12-10.25 s, against car 1's
 gap follow at 11.74 s in the same simulator and 10.8-12.2 s on the day. Planning at 3.5 m/s², or with a 3.0 online
 ceiling, made contact. Floor ladder F3 comes first (plan section 9).
+
+## Time trial
+
+**One car, against the clock: add `time_trial:=true` and nothing assumes another car.** It does the same job on every way of starting a driver that offers it.
+
+```bash
+ros2 launch racerbot_launch race_launch.py run_dir:="$RUN_DIR" time_trial:=true     # map racer, saved run
+ros2 launch racerbot_launch auto_map_race_launch.py time_trial:=true                # map, then race
+ros2 launch gap_follow gap_follow_launch.py time_trial:=true                        # gap follow
+```
+
+**Working when:** the driver's start-up log says `TIME TRIAL: no other cars assumed`.
+
+| Driver | What it turns off |
+|---|---|
+| `gap_follow` | The whole opponent layer: tracking, following, the hold behind a stopped car and passing. The launch also sets its [faster aim](gap-follow.md#speed-on-the-real-course-2026-10-30). |
+| `pure_pursuit` (map racer) | Following, overtaking and the local passing planner. Nothing is tracked, so nothing can slow the car as a "car ahead". |
+
+**It holds in three places:**
+
+- The launch files set the switches last, after both cars' tuning files. `opponent_awareness:=true` on the same command loses.
+- Each node forces them off again itself, from its `time_trial` parameter.
+- The map racer refuses a live tune that would turn overtaking back on.
+
+`test_time_trial_no_other_cars.py` checks each launch file on each car. It fails if a new launch file offers `time_trial` without being added to it.
+
+**What stays on:** the [LB deadman](glossary.md#deadman), the body-contact stop, the emergency and time-to-collision stops, the arc braking cap, and the map racer's steering around an object that is really in its path. None of these asks whether the object is a car.
+
+The last one waits while the car is following, so in a time trial it can act where race mode would have followed: it steers round at up to `avoidance_speed` (1.0 m/s).
+
+**Never use it with another car on the track.** The car would still brake for one straight ahead, but it would not keep a gap to it or expect it to move.
+
+**Not driven on the floor.** On the three map racer recordings of 2026-11-09 and 2026-11-11 (one car on the track), replaying the detector does report "cars" that are not there, but only while LB was released. So those laps don't show how much time this saves.
+
+**Floor test, one car, `raceline_floor_test.csv` (1.5 m/s at most), a person on LB:**
+
+1. Start `race_launch.py` with `time_trial:=true profile:=raceline_floor_test.csv` and check the log line above.
+2. Drive two laps. **Pass:** the car never slows on an open stretch, and no line in the log mentions an opponent.
+3. Stop, put a cardboard box on the racing line, and drive up to it at the same speed. **Pass:** the car stops or steers round it without touching. Release LB if it gets within 30 cm still driving at it.
+4. Release LB mid-lap. **Pass:** the car stops.
 
 ## Following traffic on car 2: stage 1
 
@@ -1506,6 +1546,7 @@ Seven independent checks, each capable of unilaterally forcing a stop or a steer
 | Opponent detection + overtake steering | Another car detected and being closed on within `overtake_trigger_gap` (default 3.0m of *track* distance) | Not a safety check at all — a racing one. See [Racing against opponents](#racing-against-opponents-detection-tracking-and-overtaking) below. Always subordinate to the two checks after it |
 | Reactive avoidance (steer around) | An unmapped return in the 60° cone is under 1.5m; before a map is ready, raw range is under the 0.6m fallback (cut from 0.7m on 2026-08-25) | Map subtraction prevents ordinary walls from continuously triggering the traffic layer. A committed pass bypasses the generic 1m/s cap, while the emergency tier remains active |
 | Emergency swept-path stop (always wins; 2026-11-07) | The body's own swept path is blocked: on the arc the car is on (the rack's last commanded steering) or the arc it is being steered onto (this tick's steering), the free distance from the body's front edge is under `emergency_arc_clearance` (default 0.14m), over the same +/-90deg window as the footprint check; or a return sits inside `emergency_hard_stop_distance` (default 0.25m) in the 60deg cone, at any steering; or `/scan` itself is stale/missing | Replaces the 2026-08-25 raw-range rule, which stopped a car whose path was clear at 0.35m in the 60deg cone (in a full-lock turn the cone points at the wall the car is turning away from). A directional escape (`emergency_escape`) applies here too. Returns behind the sensor (beyond +/-90deg) are not read, on purpose: see [The emergency swept-path check](#the-emergency-swept-path-check-2026-11-07). Simulator-validated only; not yet driven |
+| Flank creep past tier 0 (2026-12-01) | The swept-path stop above tripped on its arc check only (not the 0.25 m cone backstop), `emergency_escape` refused (the body is under `emergency_escape_clearance`, 0.10 m), and the body's own rectangle, widened by `flank_creep_margin`, meets no return for `flank_creep_length` along **both** arcs: the car keeps crawling at `emergency_escape_speed` (state `flank_creep`) instead of stopping | The swept-path band counts a wall alongside the *outside* of a tight turn as already in the path (any return between the turn's inner radius and the outer front corner's radius reads 0.0 free), although the body only moves away from it. So a flank creep that lifted the body just past `emergency_stop_clearance` (0.03 m) at full lock latched again between 0.03 and 0.10 m: 0.09-0.13 m in 3 s from rb2 20261111-152132's stop once the simulator's LiDAR was exact (`tools/run_analysis/results/2026-11-14-map-racer-stuck-case.md`, 2026-12-01 section). Off when `flank_creep_length` is 0. Simulator-validated only; not yet driven |
 | Arc braking cap (only lowers speed; 2026-11-14) | Tier 1 passed but the body's swept path (the same two arcs, 1 m horizon) meets a return: the speed is capped so that, holding it for `arc_braking_response_sec` (0.25 s) and then braking at `arc_braking_decel` (3.0 m/s², measured), the car still stops with `emergency_arc_clearance` free (`racing_math.delayed_braking_speed_limit`; at most about 1.6 m/s, nothing beyond the horizon) | Tier 1 alone stops at a fixed 0.14 m whatever the speed. After a flank creep the tracking law steered full lock back to the line, reached 1.4 m/s toward the next wall and hit it (simulator, rb2 20261111-152132's stop; `tools/run_analysis/results/2026-11-14-map-racer-stuck-case.md`). Never engaged on either car's race-day line. On in `pure_pursuit.yaml` (`enable_arc_braking_cap`); the node's own default is off. Simulator-validated only; not yet driven |
 | Unhandled exception | Anything in the control step raises | `control_loop()` wraps the whole step in try/except; on *any* exception it publishes a stop command *before* re-raising, so an unexpected bug can't leave the last (possibly full-speed) command sitting on `/drive` forever |
 

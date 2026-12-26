@@ -17,6 +17,7 @@ Pure numpy + gap_logic + PyYAML: no gym import, importable unsourced.
 
 from __future__ import annotations
 
+from collections import deque
 import math
 from pathlib import Path
 import sys
@@ -27,6 +28,7 @@ import yaml
 from gap_follow import gap_logic
 from gap_follow import launch_boost
 from gap_follow import opponent_tracking
+from gap_follow import reverse_escape
 
 CONTROL_DT = 0.025
 ROOT = Path(__file__).resolve().parents[2]
@@ -48,13 +50,18 @@ NOT_MIRRORED = {
     # sample to time out (docs/gap-follow.md#steering-damping-gyro).
     "imu_topic", "imu_status_topic", "imu_timeout_sec",
     'fused_odom_topic', 'wheel_odom_topic', 'imu_traction_timeout_sec',
-    # Reverse escape (2026-11-13): the simulators never command negative speed, so the mirror does not model it.
-    'enable_reverse_escape', 'reverse_escape_speed', 'reverse_escape_max_distance', 'reverse_escape_max_time',
-    'reverse_escape_wait_sec', 'reverse_escape_settle_sec', 'reverse_escape_cooldown_sec',
-    'reverse_escape_max_attempts', 'reverse_escape_rearm_progress', 'reverse_escape_rear_quarter_clearance',
-    'reverse_escape_rear_band_lo_deg', 'reverse_escape_rear_band_hi_deg',
 }
 
+
+# The reverse escape (gap_follow/reverse_escape.py), as shipped: off. Parameter sets recorded
+# before it existed replay with these.
+REVERSE_DEFAULTS = {
+    'enable_reverse_escape': False, 'reverse_escape_speed': 0.30, 'reverse_escape_max_distance': 0.35,
+    'reverse_escape_max_time': 1.6, 'reverse_escape_wait_sec': 0.5, 'reverse_escape_settle_sec': 0.3,
+    'reverse_escape_cooldown_sec': 4.0, 'reverse_escape_max_attempts': 2, 'reverse_escape_rearm_progress': 3.0,
+    'reverse_escape_rear_quarter_clearance': 0.10, 'reverse_escape_rear_band_lo_deg': 95.0,
+    'reverse_escape_rear_band_hi_deg': 130.0, 'reverse_escape_with_other_cars': False,
+}
 
 # Every parameter GapController reads. test_gap_mirror.py checks the YAML
 # provides each one and that nothing else in the YAML goes unread.
@@ -131,13 +138,19 @@ REQUIRED_PARAMS = frozenset((
     "escape_creep_speed",
     "flank_creep_length",
     "flank_creep_margin",
+    "near_wall_speed",
+    "near_wall_margin",
+    "near_wall_full_clearance",
+    "near_wall_fov_deg",
     "aim_depth_bias",
+    "open_aim_min_width",
     "aim_depth_bias_fallback",
     "fallback_min_gap_distance",
     "forward_fov_deg",
     "forward_stop_clearance",
     "forward_stop_fov_deg",
     "gap_switch_margin",
+    "gap_keep_ahead_deg",
     "laser_offset_x",
     "laser_offset_y",
     "max_acceleration",
@@ -204,14 +217,24 @@ REQUIRED_PARAMS = frozenset((
     "opponent_follow_memory_sec",
     "opponent_follow_static_radial_speed",
     "opponent_follow_static_tangential_speed",
+    "opponent_follow_hold_min_travel",
     "swept_clearance_reach",
     "swept_clearance_reach_rate",
-))
+)) | frozenset(REVERSE_DEFAULTS)
 
 
 STATIC_GATE_PARAMS = ("opponent_follow_static_radial_speed", "opponent_follow_static_tangential_speed",
+                      # travel a held static track needs (2026-12-24): 0 holds every one, as before
+                      "opponent_follow_hold_min_travel",
                       # escape-arc credit (2026-11-14): 0 is the behaviour before it existed
-                      "swept_clearance_reach", "swept_clearance_reach_rate")
+                      "swept_clearance_reach", "swept_clearance_reach_rate",
+                      # wide-opening aim (2026-11-21): 0 is the behaviour before it existed
+                      "open_aim_min_width",
+                      # near-wall speed (2026-12-24): 0 is the behaviour before it existed
+                      "near_wall_speed", "near_wall_margin", "near_wall_full_clearance",
+                      "near_wall_fov_deg",
+                      # keep the opening ahead (2026-12-25): 0 is the behaviour before it existed
+                      "gap_keep_ahead_deg")
 
 # Parameters added after the first real-car run of the October 2026 rework,
 # with the value that reproduces the behaviour from before they existed. Lets
@@ -220,6 +243,11 @@ STATIC_GATE_PARAMS = ("opponent_follow_static_radial_speed", "opponent_follow_st
 LEGACY_VALUES = {
     'swept_clearance_reach': 0.0,
     'swept_clearance_reach_rate': 2.0,
+    'gap_keep_ahead_deg': 0.0,
+    'near_wall_speed': 0.0,
+    'near_wall_margin': 0.03,
+    'near_wall_full_clearance': 0.10,
+    'near_wall_fov_deg': 260.0,
     'enable_imu_impact_stop': False,
     'imu_impact_threshold': 33.7257297468959,
     'imu_impact_min_samples': 1,
@@ -241,6 +269,7 @@ LEGACY_VALUES = {
     "speed_hold_sec": 0.0,
     "steering_gain_speed_ref": 0.0,
     "aim_depth_bias": 0.0,
+    "open_aim_min_width": 0.0,
     "aim_depth_bias_fallback": 0.0,
     "narrow_corridor_speed": 1e9,  # off
     "narrow_corridor_clearance": 0.05,
@@ -268,6 +297,8 @@ LEGACY_VALUES = {
     # Static confirmation (2026-11-13) did not exist: 0.0 never confirms, the old behaviour.
     "opponent_follow_static_radial_speed": 0.0,
     "opponent_follow_static_tangential_speed": 0.0,
+    # The travel a held static track needs (2026-12-24) did not exist: 0 holds every one, the old behaviour.
+    "opponent_follow_hold_min_travel": 0.0,
     # The follow-cap memory (2026-10-28) did not exist: 0 is no hold, the old behaviour.
     "opponent_follow_memory_sec": 0.0,
     # The launch boost (2026-10-30) did not exist: off. Its limits are inert
@@ -327,9 +358,9 @@ class GapController:
     """
 
     def __init__(self, params: dict, lidar):
-        # Parameter sets recorded before the static-confirmation gate existed (replay fixtures, older runs) have
-        # the gate off, exactly as LEGACY_VALUES says; every other missing parameter is still an error.
-        params = {**{name: LEGACY_VALUES[name] for name in STATIC_GATE_PARAMS}, **params}
+        # Parameter sets recorded before these features existed (replay fixtures, older runs) have them
+        # off, exactly as LEGACY_VALUES says; every other missing parameter is still an error.
+        params = {**{name: LEGACY_VALUES[name] for name in STATIC_GATE_PARAMS}, **REVERSE_DEFAULTS, **params}
         missing = sorted(REQUIRED_PARAMS - set(params))
         if missing:
             raise KeyError(f"GapController is missing parameters: {missing}")
@@ -385,8 +416,49 @@ class GapController:
             self.p['imu_traction_min_speed'], self.p['imu_traction_max_hold_sec'])
         self.impact_latch = gap_logic.ImpactLatch(
             self.p['imu_impact_threshold'], self.p['imu_impact_min_samples'])
+        # Reverse escape, built as gap_follow_node builds it: no state machine at all while it is off.
+        self.reverse = None if not self.p['enable_reverse_escape'] else reverse_escape.ReverseEscape(
+            **{name: self.p[f'reverse_escape_{name}'] for name in (
+                'wait_sec', 'speed', 'max_distance', 'max_time', 'settle_sec', 'cooldown_sec', 'max_attempts',
+                'rearm_progress', 'rear_quarter_clearance')})
+        self._rev_hint = False
+        self._rev_ring = deque(maxlen=1 + round(3.0 / CONTROL_DT))   # signed metres per scan, the last 3 s
 
-    def command(self, scan, current_speed, step, yaw_rate=None, measured_steering=None,
+    def command(self, scan, current_speed, step, lb_pressed=True, **inputs):
+        """One scan tick: the forward controller's command, or the reverse escape's when it has the car.
+
+        Arguments as _drive_command's. The reverse escape wraps it as gap_follow_node._publish_drive does."""
+        self._rev_hint = False
+        steering, speed = self._drive_command(scan, current_speed, step, lb_pressed=lb_pressed, **inputs)
+        if self.reverse is None:
+            return steering, speed
+        p = self.p
+        step_m = float(current_speed) * CONTROL_DT
+        self._rev_ring.append(step_m)
+        self.reverse.note_forward(step_m)
+        clear, _detail = reverse_escape.rear_quarter_clear(
+            scan, self.lidar.angle_min, self.lidar.angle_increment, self.lidar.range_min,
+            car_width=p['car_width'], car_length=p['car_length'], wheelbase=p['wheelbase'],
+            laser_offset_x=p['laser_offset_x'], laser_offset_y=p['laser_offset_y'],
+            clearance=p['reverse_escape_rear_quarter_clearance'],
+            band_deg=(p['reverse_escape_rear_band_lo_deg'], p['reverse_escape_rear_band_hi_deg']))
+        allowed = self.opponents is None or p['reverse_escape_with_other_cars']
+        out = self.reverse.step(
+            dt=CONTROL_DT, deadman=lb_pressed is True, blocked_ahead=bool(self._rev_hint and speed == 0.0),
+            measured_speed=float(current_speed),
+            rear_quarter_clear=bool(clear and allowed and not self.impact_latch.latched),
+            recent_forward_m=max(0.0, sum(self._rev_ring)))
+        if out is None:
+            speed = min(speed, self.reverse.speed_ceiling())
+            self.last_commanded_speed = speed
+            return steering, speed
+        self.steering_basis = 0.0
+        self.last_commanded_speed = out
+        self.binding_cap = 'reverse'
+        self.telemetry.update(binding='reverse')
+        return 0.0, out
+
+    def _drive_command(self, scan, current_speed, step, yaw_rate=None, measured_steering=None,
                 fused_speed=None, horizontal_accel=None, lb_pressed=True):
         """Caller supplies horizontal force (m/s²), or None when untrusted.
 
@@ -489,6 +561,9 @@ class GapController:
                     p["car_width"] / 2.0 + p["ttc_path_margin"],
                     math.tan(self.steering_basis) / p["wheelbase"],
                     p["laser_offset_x"], p["laser_offset_y"])
+                if min_ttc <= p["ttc_threshold_sec"] and self._near_wall_only(
+                        clean, valid, angles_all, effective_speed):
+                    min_ttc = math.inf   # as in gap_follow_node: a wall beside the path
                 tel["min_ttc"] = min_ttc
                 if min_ttc <= p["ttc_threshold_sec"]:
                     if not directional:
@@ -498,6 +573,11 @@ class GapController:
         # Gap selection
         closest_idx, closest_dist = gap_logic.closest_valid(window, window_valid)
         half_width = p["car_width"] / 2.0 + effective_margin
+
+        # As in gap_follow_node: the way out ahead is kept, except behind another car.
+        ahead = None
+        if self.opponents is None or not self.opponents.followed_body():
+            ahead = gap_logic.sector_ahead(beam_angles, math.radians(p["gap_keep_ahead_deg"]), float(current_speed))
 
         def select(search_window):
             processed = gap_logic.disparity_extend(
@@ -511,7 +591,8 @@ class GapController:
                 processed, p["min_gap_distance"], p["fallback_min_gap_distance"],
                 self.lidar.angle_increment, p["min_centerline_gap_width"],
                 previous_target_idx=self.previous_target_idx,
-                switch_margin=p["gap_switch_margin"])
+                switch_margin=p["gap_switch_margin"],
+                ahead=ahead)
 
         follow_cap = math.inf
         alongside_cap = math.inf
@@ -576,6 +657,8 @@ class GapController:
                 tel["follow_cap"] = follow_cap
 
         if gap_start is None:
+            # Boxed in: a TTC trip alone stops as ttc_brake on the car and does not arm the reverse escape.
+            self._rev_hint = emergency_tripped or not ttc_tripped
             return self._stop(step, "no_safe_gap")
 
         if emergency_tripped or ttc_tripped:
@@ -585,7 +668,8 @@ class GapController:
 
         target_in_window = gap_logic.aim_within_gap(
             processed, gap_start, gap_end, beam_angles,
-            p["aim_depth_bias_fallback"] if used_fallback else p["aim_depth_bias"])
+            p["aim_depth_bias_fallback"] if used_fallback else p["aim_depth_bias"],
+            open_aim_min_width=p["open_aim_min_width"], max_range=p["max_range"])
         self.previous_target_idx = target_in_window
         target_angle = float(beam_angles[target_in_window])
         target_distance = float(processed[target_in_window])
@@ -719,9 +803,30 @@ class GapController:
                     forward_clearance, creep_reserve,
                     p["max_braking_decel"], p["max_speed"]))
 
+        # Near-wall speed, as in gap_follow_node.
+        tel["near_wall"] = False
+        near_basis = max(self.last_commanded_speed, min(abs(float(current_speed)), p["max_speed"]))
+        if (clearance_speed < p["near_wall_speed"] and near_basis <= p["near_wall_speed"] + 0.3
+                and not (emergency_tripped or ttc_tripped)):
+            near_ranges, near_valid, near_angles, near_clearance = self._near_wall_view(
+                clean, valid, angles_all)
+            near_speed = gap_logic.near_wall_speed_limit(
+                near_ranges, near_valid, near_angles, (desired_steering, steering), near_clearance,
+                p["near_wall_speed"], p["escape_creep_speed"], p["near_wall_margin"],
+                p["near_wall_full_clearance"],
+                self._near_wall_length(near_basis),
+                p["car_width"] / 2.0, p["car_length"], p["wheelbase"],
+                p["laser_offset_x"], p["laser_offset_y"])
+            if near_speed > clearance_speed:
+                clearance_speed = near_speed
+                tel["near_wall"] = True
+                launching = False
+                self.launch_boost.end("near_wall")
+
         # Flank creep, as in gap_follow_node: crawl away from a wall alongside
         # when the body's own arc is clear; never on an emergency/TTC tick,
         # and not a launch.
+        flank_creeping = False
         if (p["flank_creep_length"] > 0.0 and clearance_speed <= 0.0
                 and not creeping and not (emergency_tripped or ttc_tripped)
                 and gap_logic.body_arc_free_distance(
@@ -732,7 +837,7 @@ class GapController:
                     p["laser_offset_y"],
                     max_length=p["flank_creep_length"]) == math.inf):
             clearance_speed = p["escape_creep_speed"]
-            creeping = True
+            creeping = flank_creeping = True
             launching = False
             self.launch_boost.end("flank_creep")
 
@@ -818,6 +923,7 @@ class GapController:
             if binding in ('accel', 'traction', 'traction_off'):
                 binding = 'curve' if normal_speed <= clearance_speed else 'clearance'
         self.binding_cap = binding
+        self._rev_hint = reverse_escape.blocked_by_clearance(speed, clearance_speed, flank_creeping, ttc_tripped)
         tel.update(target_angle=target_angle, target_distance=target_distance,
                    gap_width=(gap_end - gap_start + 1) * self.lidar.angle_increment,
                    fallback=used_fallback, creeping=creeping,
@@ -832,6 +938,37 @@ class GapController:
         self.last_command_time = step
         self.stopped = False
         return steering, float(speed)
+
+    def _near_wall_length(self, speed):
+        """gap_follow_node._near_wall_length."""
+        p = self.p
+        speed = max(speed, p["near_wall_speed"])
+        return max(1.0, speed * p["braking_latency_sec"] + speed ** 2 / (2.0 * p["max_braking_decel"])
+                   + p["forward_stop_clearance"])
+
+    def _near_wall_view(self, clean, valid, angles_all):
+        """gap_follow_node._near_wall_view."""
+        p = self.p
+        seen = np.abs(angles_all) <= math.radians(p["near_wall_fov_deg"]) / 2.0
+        angles, ranges, usable = angles_all[seen], clean[seen], valid[seen]
+        clearance = gap_logic.minimum_footprint_clearance(
+            ranges, usable, gap_logic.vehicle_boundary_distances(
+                angles, p["car_width"], p["car_length"], p["wheelbase"],
+                p["laser_offset_x"], p["laser_offset_y"]))
+        return ranges, usable, angles, clearance
+
+    def _near_wall_only(self, clean, valid, angles_all, speed):
+        """gap_follow_node._near_wall_only."""
+        p = self.p
+        if p["near_wall_speed"] <= 0.0 or speed > p["near_wall_speed"] + 0.3:
+            return False
+        ranges, usable, angles, clearance = self._near_wall_view(clean, valid, angles_all)
+        if not clearance >= p["near_wall_margin"]:
+            return False
+        return gap_logic.body_arc_free_distance(
+            ranges, usable, angles, math.tan(self.steering_basis) / p["wheelbase"],
+            p["car_width"] / 2.0 + p["near_wall_margin"], p["car_length"], p["wheelbase"],
+            p["laser_offset_x"], p["laser_offset_y"], max_length=self._near_wall_length(speed)) == math.inf
 
     def _understeer_cap(self, steering, dt, current_speed, yaw_rate, measured_steering):
         """Fresh samples arrive per tick; None is an untrusted/missing sample."""

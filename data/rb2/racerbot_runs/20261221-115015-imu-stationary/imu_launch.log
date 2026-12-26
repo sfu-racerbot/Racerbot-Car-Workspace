@@ -1,0 +1,200 @@
+[INFO] [launch]: All log files can be found below /home/racerbotcar-2/.ros/log/2026-12-21-11-50-17-062142-localhost.localdomain-33561
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [bno_i2c_bridge-1]: process started with pid [33603]
+[INFO] [imu_bridge_node-2]: process started with pid [33604]
+[INFO] [vehicle_state_node-3]: process started with pid [33605]
+[bno_i2c_bridge-1] # dynamic calibration before {'accel': 1, 'gyro': 0, 'mag': 1, 'planar': 0, 'on_table': 0}
+[bno_i2c_bridge-1] # dynamic calibration now    {'accel': 0, 'gyro': 0, 'mag': 1, 'planar': 0, 'on_table': 0}
+[bno_i2c_bridge-1] # virtual serial port /tmp/bno085 -> /dev/pts/2
+[imu_bridge_node-2] [INFO] [1797879018.245378842] [imu_bridge_node]: vesc: mount rpy_deg=[-0.35, -0.07, -84.69], calibration: /home/racerbotcar-2/racerbot-ws/src/racerbot_car/cars/rb2/imu/calib/vesc_calib.json
+[imu_bridge_node-2] [INFO] [1797879018.370814426] [imu_bridge_node]: bno: mount rpy_deg=[90.8, 0.24, 0.24], calibration: /home/racerbotcar-2/racerbot-ws/src/racerbot_car/cars/rb2/imu/calib/bno_calib.json
+[imu_bridge_node-2] [INFO] [1797879018.388109075] [imu_bridge_node]: imu_bridge up: primary=bno, frame_id=base_link, startup bias 3.0 s (keep the car still), BNO on /tmp/bno085
+[vehicle_state_node-3] [INFO] [1797879018.402432299] [vehicle_state_node]: vehicle_state up: /odom -> /odom/fused, /steering/measured at 50 Hz, /odom/imu in odom_imu; accel from bno, heading from ['bno', 'vesc'], gyro weights {'bno': 1.0, 'vesc': 1.0}, wheelbase 0.36 m; no transform (publish_odom_tf false)
+[imu_bridge_node-2] [INFO] [1797879018.409231435] [imu_bridge_node]: /imu/status: waiting: startup gyro bias not removed yet (keep the car still)
+[vehicle_state_node-3] [INFO] [1797879023.375200636] [vehicle_state_node]: rates: bno 253 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879023.376071001] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879023.376955446] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879023.388212645] [imu_bridge_node]: rates: vesc 50.4 Hz, odom 0.0 Hz, bno 253.6 Hz
+[imu_bridge_node-2] [WARN] [1797879023.389015551] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879028.375168602] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879028.376009525] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879028.376888882] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879028.388197695] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 254.2 Hz
+[imu_bridge_node-2] [WARN] [1797879028.389005849] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879033.375158786] [vehicle_state_node]: rates: bno 253 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879033.376006334] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879033.376908218] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879033.388084352] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.2 Hz
+[imu_bridge_node-2] [WARN] [1797879033.388910587] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879038.375406394] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879038.376311511] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879038.377209555] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879038.389842116] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 254.2 Hz
+[imu_bridge_node-2] [WARN] [1797879038.390704223] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879043.375417550] [vehicle_state_node]: rates: bno 253 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879043.376330795] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879043.377228167] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879043.389914325] [imu_bridge_node]: rates: vesc 49.8 Hz, odom 0.0 Hz, bno 253.2 Hz
+[imu_bridge_node-2] [WARN] [1797879043.391217086] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879048.375086870] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879048.375920560] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879048.376774667] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879048.388507256] [imu_bridge_node]: rates: vesc 50.2 Hz, odom 0.0 Hz, bno 253.4 Hz
+[imu_bridge_node-2] [WARN] [1797879048.389368851] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879053.375281834] [vehicle_state_node]: rates: bno 253 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879053.376257608] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879053.377205669] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879053.388534851] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.0 Hz
+[imu_bridge_node-2] [WARN] [1797879053.389360732] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879058.375521300] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879058.376498673] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879058.377459535] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879058.389983342] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.8 Hz
+[imu_bridge_node-2] [WARN] [1797879058.392672705] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879063.375113625] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879063.375980820] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879063.376858510] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879063.389107138] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.8 Hz
+[imu_bridge_node-2] [WARN] [1797879063.390307399] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879068.376346426] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879068.377347544] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879068.378669536] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879068.390031830] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 254.0 Hz
+[imu_bridge_node-2] [WARN] [1797879068.392305179] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879073.375590979] [vehicle_state_node]: rates: bno 253 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879073.376542143] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879073.377485979] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879073.389374942] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 252.4 Hz
+[imu_bridge_node-2] [WARN] [1797879073.391416539] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879078.375188081] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879078.376068555] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879078.378792540] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879078.388785444] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.8 Hz
+[imu_bridge_node-2] [WARN] [1797879078.389580027] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879083.375229824] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879083.376116090] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879083.376962227] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879083.388194781] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.8 Hz
+[imu_bridge_node-2] [WARN] [1797879083.388977588] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879088.375663494] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879088.376535231] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879088.377414681] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879088.389756960] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.8 Hz
+[imu_bridge_node-2] [WARN] [1797879088.390898945] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879093.375223253] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879093.376082510] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879093.376997768] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879093.388950049] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.6 Hz
+[imu_bridge_node-2] [WARN] [1797879093.390930266] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879098.376753334] [vehicle_state_node]: rates: bno 253 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879098.378484360] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879098.380628677] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879098.391187283] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.2 Hz
+[imu_bridge_node-2] [WARN] [1797879098.393271759] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879103.375246000] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879103.376108041] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879103.376997922] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879103.388466792] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 254.2 Hz
+[imu_bridge_node-2] [WARN] [1797879103.389244862] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879108.375244700] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879108.376188023] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879108.377169330] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879108.388520530] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.8 Hz
+[imu_bridge_node-2] [WARN] [1797879108.389658866] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879113.377048918] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879113.378786919] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879113.380786495] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879113.388600569] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.8 Hz
+[imu_bridge_node-2] [WARN] [1797879113.389403472] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879118.375488291] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879118.376386396] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879118.377340822] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879118.388856854] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.4 Hz
+[imu_bridge_node-2] [WARN] [1797879118.389845777] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879123.375576259] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879123.376472092] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879123.377382101] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879123.389824812] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 254.0 Hz
+[imu_bridge_node-2] [WARN] [1797879123.391724480] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879128.375675934] [vehicle_state_node]: rates: bno 253 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879128.376638136] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879128.377791960] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879128.389868386] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.4 Hz
+[imu_bridge_node-2] [WARN] [1797879128.390931295] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879133.375865833] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879133.376764449] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879133.377713147] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879133.390709884] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.2 Hz
+[imu_bridge_node-2] [WARN] [1797879133.391978590] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879138.375634026] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879138.376686470] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879138.377812389] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879138.389870826] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 254.0 Hz
+[imu_bridge_node-2] [WARN] [1797879138.391385555] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879143.375527107] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879143.376400667] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879143.377285778] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879143.389542235] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 254.0 Hz
+[imu_bridge_node-2] [WARN] [1797879143.390579062] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879148.376726631] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879148.378341714] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879148.380290534] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879148.390086570] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 254.0 Hz
+[imu_bridge_node-2] [WARN] [1797879148.392045982] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879153.375953712] [vehicle_state_node]: rates: bno 253 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879153.376859368] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879153.377842978] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879153.388619807] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 252.8 Hz
+[imu_bridge_node-2] [WARN] [1797879153.389966242] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879158.376376101] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879158.377862508] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879158.379759678] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879158.390689437] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 254.2 Hz
+[imu_bridge_node-2] [WARN] [1797879158.391844539] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879163.375869664] [vehicle_state_node]: rates: bno 253 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879163.376668981] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879163.378038968] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879163.389814251] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.4 Hz
+[imu_bridge_node-2] [WARN] [1797879163.390632064] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879168.376759406] [vehicle_state_node]: rates: bno 253 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879168.378371544] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879168.380417677] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879168.390714743] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.0 Hz
+[imu_bridge_node-2] [WARN] [1797879168.392429091] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879173.375592167] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879173.376601377] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879173.377713758] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879173.388577941] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.6 Hz
+[imu_bridge_node-2] [WARN] [1797879173.389714514] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879178.375368554] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879178.376294626] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879178.377308636] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879178.389503475] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.8 Hz
+[imu_bridge_node-2] [WARN] [1797879178.390471980] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879183.377032702] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879183.378828172] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879183.380651706] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879183.391730099] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.6 Hz
+[imu_bridge_node-2] [WARN] [1797879183.393230777] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879188.375596790] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879188.376456395] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879188.377360354] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879188.389947807] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.8 Hz
+[imu_bridge_node-2] [WARN] [1797879188.391048411] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879193.375241162] [vehicle_state_node]: rates: bno 253 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879193.376136704] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879193.377174810] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879193.390653484] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.0 Hz
+[imu_bridge_node-2] [WARN] [1797879193.392364727] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879198.375210423] [vehicle_state_node]: rates: bno 254 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879198.376157231] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879198.377100518] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879198.390701817] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 254.4 Hz
+[imu_bridge_node-2] [WARN] [1797879198.392135292] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[vehicle_state_node-3] [INFO] [1797879203.375447787] [vehicle_state_node]: rates: bno 253 Hz, vesc 50 Hz | speed: no /odom | accel bias bno +0.000 m/s^2 | steering valid 0/250 | heading: no odom -> base_link transform
+[vehicle_state_node-3] [WARN] [1797879203.376302400] [vehicle_state_node]: no /odom in the last 5 s: /odom/fused is silent (is bringup up?)
+[vehicle_state_node-3] [WARN] [1797879203.377225623] [vehicle_state_node]: no odom -> base_link transform on /tf in the last 5 s: /odom/imu is silent (vesc_to_odom_node publish_tf?)
+[imu_bridge_node-2] [INFO] [1797879203.389624777] [imu_bridge_node]: rates: vesc 50.0 Hz, odom 0.0 Hz, bno 253.2 Hz
+[imu_bridge_node-2] [WARN] [1797879203.391230929] [imu_bridge_node]: no /odom in the last 5 s: wheel_odom is silent and the startup bias cannot finish (it treats unknown speed as moving)
+[INFO] [imu_bridge_node-2]: process has finished cleanly [pid 33604]
+[INFO] [vehicle_state_node-3]: process has finished cleanly [pid 33605]

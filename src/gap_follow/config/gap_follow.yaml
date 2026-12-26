@@ -82,6 +82,9 @@ gap_follow_node:
     # cars around. time_trial:=true sets 1.0 for one car against the clock:
     # docs/gap-follow.md#speed-on-the-real-course-2026-10-30.
     aim_depth_bias: 0.0
+    # Minimum width (m of arc at the scan range cap) to center the aim
+    # inside one band of equally deep beams. Zero keeps the normal aim.
+    open_aim_min_width: 0.0
     # The same for a fallback gap, which is wide and shallow: its midpoint can
     # point at the outer wall of a bend. Simulator only.
     aim_depth_bias_fallback: 1.0
@@ -95,6 +98,12 @@ gap_follow_node:
     # first answer (needs a genuine 20% edge to win), not a value measured
     # against a real weaving log -- validate low-speed before trusting it.
     gap_switch_margin: 1.2
+    # The opening the car is driving at is kept while it is still there, unless the better one is within this many
+    # degrees of the nose. In a hard turn the LiDAR loses the wall on the inside, and an opening appears beside the
+    # car that is not there: twice on 2026-11-11 car 2 left the way out ahead for one at 81 deg and stopped nose-in
+    # (docs/gap-follow.md#keeping-the-way-out-ahead). Only from 1 m/s up and with no car to follow. 0 = off.
+    # Simulator and replay only, not yet on the floor.
+    gap_keep_ahead_deg: 50.0
     # The cap that actually governs most of a lap here. On the 2026-08-06
     # run the car was in the corner fallback for ~120 of its ~150 driving
     # ticks, so it spent most of its time pinned to this value rather than to
@@ -406,6 +415,24 @@ gap_follow_node:
     # A wall touching the body, or steering into it, still stops. 0 = off.
     flank_creep_length: 0.50
     flank_creep_margin: 0.02
+    # Speed beside a wall the car is not driving into. Added 2026-12-24: replaying 29 min
+    # of recorded driving, the car spent 43 s within 15 cm of a wall and was told to go
+    # under 0.6 m/s for 32 s of it, 10 s of that with at least 3 cm free all round the
+    # body and its path clear. The swept-path band reads any return beside the body as
+    # in the path, and the forward cone reads a wall the car is turning away from as
+    # ahead. With this on, when the body rectangle, near_wall_margin wider a side, meets
+    # nothing along the arc the rack is on and the arc it is asked for (1 m, or the
+    # stopping distance if longer), the car may hold up to near_wall_speed: all of it
+    # with near_wall_full_clearance of room, falling to escape_creep_speed at
+    # near_wall_margin. It only raises the two ceilings above, and only at or below
+    # near_wall_speed + 0.3 m/s. LB, contact, stale-scan and stale-odometry stops, and
+    # braking for anything in the path, are unchanged. near_wall_speed 0 = off, the
+    # behaviour before. Simulator only so far, not driven on the floor:
+    # docs/gap-follow.md#near-wall-speed.
+    near_wall_speed: 1.0             # m/s
+    near_wall_margin: 0.03           # m a side: LiDAR error plus the ~2 cm the walls are known to
+    near_wall_full_clearance: 0.10   # m, room at which the whole near_wall_speed is allowed
+    near_wall_fov_deg: 260.0         # what it looks at; car 2's LiDAR sees its own mount from 131.5 deg
 
     # --- Reverse escape (reverse_escape.py, docs/gap-follow.md#reverse-escape) ---
     # Back out of a nose-in stop: something close ahead, no forward arc clears it, the car stopped (rb2
@@ -413,12 +440,12 @@ gap_follow_node:
     # drives straight back at reverse_escape_speed over ground it drove across in the last 3 s, at most
     # reverse_escape_max_distance (and no further than it came), only while the rear quarters (95-130 deg each side,
     # clear of the body by reverse_escape_rear_quarter_clearance) read clear. The LiDAR sees +-135 deg, not directly
-    # behind. OFF: no car turns it on yet. Not modelled by the simulators (gap_mirror).
+    # behind. OFF: no car turns it on yet; simulator and replay only, not driven on the floor.
     enable_reverse_escape: false
     reverse_escape_speed: 0.30
     reverse_escape_max_distance: 0.35
     reverse_escape_max_time: 1.6
-    reverse_escape_wait_sec: 1.0
+    reverse_escape_wait_sec: 0.5
     reverse_escape_settle_sec: 0.3
     reverse_escape_cooldown_sec: 4.0
     reverse_escape_max_attempts: 2
@@ -426,6 +453,8 @@ gap_follow_node:
     reverse_escape_rear_quarter_clearance: 0.10
     reverse_escape_rear_band_lo_deg: 95.0
     reverse_escape_rear_band_hi_deg: 130.0
+    # Another car can be straight behind, where the LiDAR sees nothing: never back up while opponent awareness is on.
+    reverse_escape_with_other_cars: false
 
     # --- Cornering anticipation ---
     # An extra speed cap from how much the chosen gap's near-only bearing
@@ -670,6 +699,13 @@ gap_follow_node:
     # limit. 1.5 is the smallest T with >= 0.75 of wall ticks confirmed on both rb1 runs (0.763 / 0.852;
     # T=1.2: 0.650 / 0.773), tools/run_analysis/results/2026-11-13-static-confirmation-gate.md. 0 never confirms.
     opponent_follow_static_tangential_speed: 1.5  # m/s
+    # The stopped_release_sec hold is for a real car that has just stopped. Beside this car's own path, a track
+    # that is confirmed static keeps it only if it has itself travelled this far along the line of sight since it
+    # was first seen. On the path everything is held as before. On the 29 recorded gap_follow runs (2026-12-24)
+    # no piece of wall or post got past 0.69 m and every real car that was held had gone 1.7 m or more.
+    # 0 = every such track is held, as before.
+    # docs/gap-follow.md#a-stopped-car-or-a-wall
+    opponent_follow_hold_min_travel: 0.8  # m
     opponent_follow_lateral: 0.45    # m, |y| within which a car ahead is "in the path"
     opponent_relevant_lateral: 1.0   # m, |y| beyond which a moving car is ignored
     # Steering limit for starting a pass. 0.10 rad is shipped, chosen by the R4

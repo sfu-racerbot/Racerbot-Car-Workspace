@@ -36,7 +36,8 @@ def explorer_commands():
 def planted_fit():
     """One fit, shared by both cars' parametrisations of this suite."""
     from run_analysis.fit_sim import simulate_commands
-    base = calibration_for_car(PLANTED_CAR)
+    # The start's grip is fixed, so a new calibration can't move the start next to the answer.
+    base = replace(calibration_for_car(PLANTED_CAR), surface_friction=0.55)
     truth = replace(base, surface_friction=0.42,
                     steering_delay_ticks=base.steering_delay_ticks + 2,
                     speed_loop_brake_max=3.0)

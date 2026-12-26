@@ -19,6 +19,8 @@ Design: docs/superpowers/specs/2026-10-23-neural-racer-plan.md (A4, A6, Phase 6)
 """
 import json
 import math
+import signal
+from contextlib import ExitStack
 from pathlib import Path
 
 from ackermann_msgs.msg import AckermannDriveStamped
@@ -28,14 +30,16 @@ from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import OccupancyGrid, Odometry, Path as PathMsg
 import numpy as np
 import rclpy
+from rclpy.duration import Duration
 from rclpy.node import Node
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile, QoSReliabilityPolicy
+from rclpy.signals import SignalHandlerOptions
 from rclpy.time import Time
 from sensor_msgs.msg import Imu, Joy, LaserScan
 from std_msgs.msg import String
 
 from neural_racer import model_store, observation as obs, preview
-from neural_racer.safety_wrapper import SafetyWrapper, WrapperConfig, scan_angles
+from neural_racer.safety_wrapper import SafetyWrapper, WrapperConfig, config_problem, scan_angles
 
 # Topics a shadow-mode node must never publish on: each one reaches the motor.
 COMMAND_TOPICS = ('/drive', '/teleop', '/ackermann_cmd', '/auto_map/drive', '/auto_race/drive')
@@ -86,7 +90,9 @@ class NeuralRacerNode(Node):
         for name in ('max_steering_angle', 'car_width', 'car_length', 'wheelbase',
                      'laser_offset_x', 'reserve_distance', 'max_braking_decel',
                      'braking_latency_sec', 'max_lateral_accel', 'max_steering_rate',
-                     'command_slew_max_dt', 'max_invalid_fraction'):
+                     'command_slew_max_dt', 'max_invalid_fraction', 'forward_fov_deg',
+                     'swept_clearance_margin', 'swept_clearance_max_length',
+                     'flank_creep_length', 'flank_creep_margin', 'escape_creep_speed'):
             p(name, getattr(defaults, name))
 
         v = lambda name: self.get_parameter(name).value   # noqa: E731
@@ -112,7 +118,9 @@ class NeuralRacerNode(Node):
                 'max_steering_angle', 'car_width', 'car_length', 'wheelbase',
                 'laser_offset_x', 'reserve_distance', 'max_braking_decel',
                 'braking_latency_sec', 'max_lateral_accel', 'max_steering_rate',
-                'command_slew_max_dt', 'max_invalid_fraction')}))
+                'command_slew_max_dt', 'max_invalid_fraction', 'forward_fov_deg',
+                'swept_clearance_margin', 'swept_clearance_max_length',
+                'flank_creep_length', 'flank_creep_margin', 'escape_creep_speed')}))
 
         # --- refusals: the node then publishes only zero commands ------------
         self.refusal = None
@@ -126,6 +134,8 @@ class NeuralRacerNode(Node):
             self.refusal = 'camera_enabled: the camera input is not implemented yet (Phase C)'
         elif not (math.isfinite(self.max_speed) and 0.0 <= self.max_speed <= 6.37):
             self.refusal = f'max_speed {self.max_speed} outside [0, 6.37] m/s (firmware cap)'
+        elif config_problem(self.wrapper.cfg) is not None:
+            self.refusal = config_problem(self.wrapper.cfg)
         self.policy, self.card = None, {}
         if self.refusal is None:
             try:
@@ -362,17 +372,33 @@ class NeuralRacerNode(Node):
 
 
 def main(args=None):
-    rclpy.init(args=args)
-    node = NeuralRacerNode()
-    try:
-        rclpy.spin(node)
-    except KeyboardInterrupt:
-        pass
-    finally:
-        node._publish(0.0, 0.0)
-        node.destroy_node()
-        if rclpy.ok():
-            rclpy.shutdown()
+    stopping = False
+
+    def request_stop(signum, frame):
+        nonlocal stopping
+        stopping = True
+
+    # rclpy's default signal handlers invalidate the publisher before our final stop.
+    with ExitStack() as cleanup:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            previous = signal.signal(sig, request_stop)
+            cleanup.callback(signal.signal, sig, previous)
+        rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
+        cleanup.callback(rclpy.try_shutdown)
+        node = NeuralRacerNode()
+        cleanup.callback(node.destroy_node)
+        executor = rclpy.get_global_executor()
+        executor.add_node(node)
+        cleanup.callback(executor.remove_node, node)
+        try:
+            while not stopping and rclpy.ok():
+                executor.spin_once(timeout_sec=0.025)
+        finally:
+            node._publish(0.0, 0.0)
+            # Fast DDS can take a heartbeat to acknowledge. Never wait indefinitely.
+            if node.cmd_pub is not None and not node.cmd_pub.wait_for_all_acked(
+                    timeout=Duration(seconds=3.5)):
+                node.get_logger().warning('final stop not acknowledged before shutdown')
 
 
 if __name__ == '__main__':

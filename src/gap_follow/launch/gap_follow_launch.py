@@ -9,8 +9,8 @@ from launch_ros.actions import Node
 
 from gap_follow.launch_speed import speed_cap_overrides, time_trial_overrides
 from gap_follow.launch_imu import select_imu_hardware
-from racerbot_car import venue
 from ramp_support.settings import DRIVER_PARAMETERS
+from racerbot_car import venue
 from racerbot_car.layers import effective_values, layered, launch_car_id
 
 
@@ -93,8 +93,9 @@ def generate_launch_description(imu_probe=None):
 
     time_trial_arg = DeclareLaunchArgument(
         'time_trial', default_value='false',
-        description='true: one car against the clock. Aims at the deepest point of each '
-                    'gap and raises max_lateral_accel to 3.0 (not over an approved venue value). Turns opponent awareness '
+        description='true: one car against the clock. Aims deep, centering wide bands '
+                    'in long views, and raises max_lateral_accel to 3.0 (not over an '
+                    'approved venue value). Turns opponent awareness '
                     'off whatever opponent_awareness says, so never with another car on '
                     'the track. Simulator-validated only '
                     '(docs/gap-follow.md#speed-on-the-real-course-2026-10-30).')
@@ -178,7 +179,7 @@ def generate_launch_description(imu_probe=None):
                          'enable_imu_impact_stop': impact,
                          'enable_launch_boost': boost},
                         speed,
-                        time_trial_overrides(car_id, venue_keys) if time_trial else {},
+                        {**time_trial_overrides(car_id, venue_keys), 'time_trial': True} if time_trial else {},
                         {'odom_topic': FUSED_ODOM} if fused else {},
                         DRIVER_PARAMETERS if ramps else {}],
         )]

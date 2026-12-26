@@ -55,6 +55,13 @@ class FidelityProfile:
         speed_loop_model: drive speed with this car's measured, asymmetric
             speed loop (CarCalibration.speed_loop_*) instead of gym's
             ``pid_accl``, which brakes four times harder than it accelerates.
+        exact_lidar: cast beams to the walls exactly, at their exact angles,
+            and test every beam against other cars (exact_lidar.py). Walls are
+            the cell edges moved by the map's measured ``lidar_wall_offset_m``
+            (maps/catalog.yaml)
+            (0 on a map without one). Gym's own caster reads walls half a cell
+            past the edge whatever the map, and can miss a car whose outline
+            crosses the ends of the field of view.
         contact_stop: a move that would put a real chassis into a wall or
             another car is undone and the car stopped there, so it cannot
             drive through (``_stop_contacts``). Needs ``body_collisions``.
@@ -73,6 +80,7 @@ class FidelityProfile:
     sensor_error: bool
     body_collisions: bool
     speed_loop_model: bool = False
+    exact_lidar: bool = False
     contact_stop: bool = False
 
 
@@ -101,6 +109,7 @@ PROFILES: dict[str, FidelityProfile] = {
         sensor_error=False,
         body_collisions=True,
         speed_loop_model=True,
+        exact_lidar=True,
     ),
     # This car, as closely as the harness can represent it.
     "car": FidelityProfile(
@@ -113,6 +122,7 @@ PROFILES: dict[str, FidelityProfile] = {
         sensor_error=True,
         body_collisions=True,
         speed_loop_model=True,
+        exact_lidar=True,
     ),
 }
 
@@ -367,6 +377,10 @@ class FidelityPlant:
         self._get_vertices = get_vertices
         self._distance_transform = distance_transform
         self._contact_dt = self._load_contact_walls()
+
+        if profile.exact_lidar:
+            from . import exact_lidar
+            exact_lidar.install(env)
 
         # Ramps (terrain.Terrain): None is the flat floor, and then nothing below is used.
         self.terrain = terrain
@@ -761,7 +775,17 @@ class FidelityPlant:
                 float(field.map_resolution))
         return cast(origin, np.asarray(directions, dtype=float) @ R.T, self.terrain.array, self.terrain.config.wall_height,
                     np.asarray(field.dt, dtype=float), info, float(field.eps), float(max_range),
-                    np.array(boxes, dtype=float).reshape(-1, 15))
+                    np.array(boxes, dtype=float).reshape(-1, 15), *self._exact_walls(field))
+
+    def _exact_walls(self, field) -> tuple:
+        """(free cells, wall offset) for ``terrain.cast``, so a ramp course has its walls where the exact flat LiDAR has
+        them; empty for a profile without ``exact_lidar``, whose beams are gym's."""
+        if not self.profile.exact_lidar:
+            return ()
+        if getattr(self, "_free_source", None) is not field.map_img:
+            self._free_cells = np.ascontiguousarray(np.asarray(field.map_img) > 0)
+            self._free_source = field.map_img
+        return self._free_cells, float(field.wall_offset)
 
     def _terrain_scan(self, index: int) -> np.ndarray:
         """The LiDAR's scan from the tilted car, with the scanner's own noise, in place of gym's flat one."""

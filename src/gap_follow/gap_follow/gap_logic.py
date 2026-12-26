@@ -530,6 +530,50 @@ def body_arc_free_distance(clean: np.ndarray, valid: np.ndarray, angles: np.ndar
     return float(travel[int(np.argmax(hit))])
 
 
+def near_wall_speed_limit(clean: np.ndarray, valid: np.ndarray, angles: np.ndarray,
+                          steerings, body_clearance: float, near_wall_speed: float,
+                          crawl_speed: float, margin: float, full_clearance: float,
+                          length: float, half_width: float, car_length: float,
+                          wheelbase: float, laser_offset_x: float,
+                          laser_offset_y: float = 0.0) -> float:
+    """The speed the car may hold beside a wall that is not in its path.
+
+    ``swept_path_clearance`` reads 0.0 for any return beside the body inside its
+    band, whether the body moves into it or not, so a wall a few cm off the
+    flank forces a crawl or a stop although the body has room. This asks what the
+    body itself meets: ``body_arc_free_distance`` with the body rectangle
+    widened by ``margin`` a side, along every arc in ``steerings``. Only if all
+    of them are clear for ``length`` does it allow anything. A return the body
+    would reach within ``length`` gives 0.0, so whatever is ahead is braked for
+    exactly as before.
+
+    The speed follows the room: ``near_wall_speed`` with ``body_clearance`` (the
+    smallest distance from the body to any return) at ``full_clearance`` or
+    more, falling linearly to ``crawl_speed`` at ``margin``.
+
+    0.0 means this rule allows nothing: it is off (``near_wall_speed`` 0),
+    something is closer to the body than ``margin``, an arc is not clear, or a
+    steering angle or the clearance is not finite. The caller takes the larger
+    of this and its own ceiling, so it can only lift a ceiling that came from
+    a wall beside the path. The contact, deadman and stale-scan stops come first.
+    """
+    steerings = tuple(steerings)
+    if not margin < full_clearance:
+        raise ValueError('margin must be below full_clearance')
+    if (near_wall_speed <= 0.0 or not steerings or not body_clearance >= margin
+            or not all(math.isfinite(s) for s in steerings)):
+        return 0.0
+    for steering in steerings:
+        if body_arc_free_distance(
+                clean, valid, angles, math.tan(steering) / wheelbase,
+                half_width + margin, car_length, wheelbase,
+                laser_offset_x, laser_offset_y, max_length=length) != math.inf:
+            return 0.0
+    slowest = min(crawl_speed, near_wall_speed)
+    room = min(1.0, max(0.0, (body_clearance - margin) / (full_clearance - margin)))
+    return slowest + room * (near_wall_speed - slowest)
+
+
 def arc_guard_steering(clean: np.ndarray, valid: np.ndarray,
                        angles: np.ndarray, desired_steering: float,
                        required_length: float, half_width: float,
@@ -838,7 +882,8 @@ def safety_bubble(window: np.ndarray, closest_idx: int, closest_dist: float,
 
 def find_best_gap(window: np.ndarray, min_gap_distance: float,
                   angle_increment: float = 0.0, min_gap_width_m: float = 0.0,
-                  previous_target_idx: int = None, switch_margin: float = 1.0):
+                  previous_target_idx: int = None, switch_margin: float = 1.0,
+                  ahead: tuple = None):
     """Pick the best drivable opening, not just the widest one.
 
     A shallow dead end (e.g. a ~1m doorway alcove) can be angularly
@@ -866,6 +911,15 @@ def find_best_gap(window: np.ndarray, min_gap_distance: float,
     already passed every filter above (depth, post-inflation width) -- it
     cannot keep the car aimed somewhere that stopped being safe, only
     reduce how often it re-aims somewhere equally safe for no real reason.
+
+    ``ahead`` is the ``(first, last)`` index of the sector counted as ahead of the
+    car (sector_ahead), or None under 1 m/s or behind another car: every opening is
+    then compared on score alone. While the previous aim's opening is still a
+    candidate, one that lies wholly outside the sector never replaces it, however
+    well it scores. In a hard turn the LiDAR loses the wall on the inside, so an
+    opening appears beside the car that is not there (rb2 20261111-142036 and
+    -142254: it left the way out ahead for a "10 m deep" one at 81 degrees, curled
+    round the post and stopped nose-in for 12 and 14 s).
     """
     free = window > min_gap_distance
     candidates = []
@@ -902,6 +956,14 @@ def find_best_gap(window: np.ndarray, min_gap_distance: float,
         return width * avg_depth
 
     best = max(candidates, key=score)
+    if previous_target_idx is not None and ahead is not None and (best[1] < ahead[0] or best[0] > ahead[1]):
+        # The opening the car was driving at: the one its last aim is in, or within a twelfth of the sector of
+        # (8 degrees of 100), because a turning car sees an opening's edge move by a few degrees a scan.
+        def away(run):
+            return max(run[0] - previous_target_idx, previous_target_idx - run[1], 0)
+        kept = min(candidates, key=away)
+        if away(kept) <= (ahead[1] - ahead[0]) // 12:
+            return kept
     if previous_target_idx is not None and switch_margin > 1.0:
         sticky = next((run for run in candidates
                        if run[0] <= previous_target_idx <= run[1]), None)
@@ -911,10 +973,24 @@ def find_best_gap(window: np.ndarray, min_gap_distance: float,
     return best
 
 
+KEEP_AHEAD_MIN_SPEED = 1.0      # m/s
+
+
+def sector_ahead(beam_angles, half_angle: float, speed: float):
+    """``(first, last)`` index of the beams within ``half_angle`` rad of the nose, for find_best_gap's ``ahead``.
+
+    None when it does not apply: ``half_angle`` 0 (off), or ``speed`` under KEEP_AHEAD_MIN_SPEED. The LiDAR only
+    loses the inside wall in a hard turn, and a slow or stopped car must be free to try another way out."""
+    if not (half_angle > 0.0 and abs(speed) >= KEEP_AHEAD_MIN_SPEED):
+        return None
+    inside = np.flatnonzero(np.abs(beam_angles) <= half_angle)
+    return (int(inside[0]), int(inside[-1])) if inside.size else None
+
+
 def find_gap_with_fallback(window: np.ndarray, preferred_distance: float,
                            fallback_distance: float, angle_increment: float,
                            min_gap_width_m: float, previous_target_idx: int = None,
-                           switch_margin: float = 1.0):
+                           switch_margin: float = 1.0, ahead: tuple = None):
     """Find a deep gap first, then a nearer safe opening for tight corners.
 
     A fixed deep-range threshold can deadlock follow-the-gap immediately
@@ -923,7 +999,7 @@ def find_gap_with_fallback(window: np.ndarray, preferred_distance: float,
     depth; disparity extension and the post-inflation width requirement still
     apply. Returns ``(start, end, used_fallback)``.
 
-    `previous_target_idx`/`switch_margin` pass straight through to
+    `previous_target_idx`/`switch_margin`/`ahead` pass straight through to
     find_best_gap -- see its docstring. Applied independently within each
     tier (preferred vs fallback), not across the switch between them: which
     tier is even tried is already a depth-based structural decision, not a
@@ -935,7 +1011,7 @@ def find_gap_with_fallback(window: np.ndarray, preferred_distance: float,
         angle_increment=angle_increment,
         min_gap_width_m=min_gap_width_m,
         previous_target_idx=previous_target_idx,
-        switch_margin=switch_margin,
+        switch_margin=switch_margin, ahead=ahead,
     )
     if start is not None:
         return start, end, False
@@ -948,12 +1024,13 @@ def find_gap_with_fallback(window: np.ndarray, preferred_distance: float,
         angle_increment=angle_increment,
         min_gap_width_m=min_gap_width_m,
         previous_target_idx=previous_target_idx,
-        switch_margin=switch_margin,
+        switch_margin=switch_margin, ahead=ahead,
     )
     return start, end, start is not None
 
 
-def aim_within_gap(window, gap_start, gap_end, beam_angles, depth_bias: float = 0.0):
+def aim_within_gap(window, gap_start, gap_end, beam_angles, depth_bias: float = 0.0,
+                   *, open_aim_min_width: float = 0.0, max_range: float = math.inf):
     """Pick the beam to steer at inside a chosen gap.
 
     ``depth_bias`` slides the aim from the gap's midpoint (0, the classic
@@ -988,7 +1065,9 @@ def aim_within_gap(window, gap_start, gap_end, beam_angles, depth_bias: float = 
     the edge of the field of view, i.e. hard over to one side in exactly
     the situation where the car should go straight. Among the beams that
     are effectively as deep as the deepest, take the one closest to
-    straight ahead.
+    straight ahead. If the gap reaches max_range and open-gap aim is enabled,
+    center the aim inside that beam's contiguous band of near-deepest rays.
+    Keep the old aim if the band is too narrow or ends at the field of view.
     """
     if gap_start is None:
         return None
@@ -1001,7 +1080,16 @@ def aim_within_gap(window, gap_start, gap_end, beam_angles, depth_bias: float = 
     near_deepest = np.nonzero(
         depths >= deepest - max(1e-6, 0.05 * deepest))[0]
     angles = beam_angles[gap_start:gap_end + 1][near_deepest]
-    deepest_idx = gap_start + int(near_deepest[int(np.argmin(np.abs(angles)))])
+    nearest = near_deepest[np.argmin(np.abs(angles))]
+    deepest_idx = gap_start + int(nearest)
+    if open_aim_min_width > 0.0 and deepest >= max_range:
+        # Split at shallower beams: averaging disconnected bands can aim at a wall.
+        breaks = np.flatnonzero(np.diff(near_deepest) > 1) + 1
+        band = next(b for b in np.split(near_deepest, breaks) if b[0] <= nearest <= b[-1])
+        left, right = gap_start + int(band[0]), gap_start + int(band[-1])
+        arc_width = deepest * (beam_angles[right] - beam_angles[left])
+        if left > 0 and right < len(window) - 1 and arc_width >= open_aim_min_width:
+            deepest_idx = (left + right) // 2
     if clipped:
         return deepest_idx
     midpoint = (gap_start + gap_end) // 2
