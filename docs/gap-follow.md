@@ -37,6 +37,7 @@ They were first driven on car 2 on 2026-10-19. That run had no contact, but car 
 24. [Reverse escape](#reverse-escape) — backing out of a nose-in stop; off by default
 25. [Static confirmation](#static-confirmation) — not following what the range rate says is a wall
 26. [Near-wall speed](#near-wall-speed) — not crawling beside a wall the car is not driving into
+27. [Keeping the way out ahead](#keeping-the-way-out-ahead) — not leaving it for an opening beside the car that may not be there
 
 ## Highlights
 
@@ -235,6 +236,7 @@ Each feature has a switch in `src/gap_follow/config/gap_follow.yaml`:
 | `enable_swept_clearance` | `true` | Speed is limited by the closest reading in the ±30° forward cone again, as before. |
 | `enable_arc_guard` | `true` | The car steers exactly where the gap logic says. |
 | `near_wall_speed` | `1.0` (since 2026-12-24; was none) | `0.0`: the car crawls or stops beside a wall as before. See [Near-wall speed](#near-wall-speed). |
+| `gap_keep_ahead_deg` | `50.0` (since 2026-12-25; was none) | `0.0`: the best-scoring opening wins wherever it is, as before. See [Keeping the way out ahead](#keeping-the-way-out-ahead). |
 | `opponent_follow_hold_min_travel` | `0.8` (since 2026-12-24; was none) | `0.0`: a wall briefly mistaken for a car is followed for another second, as before. See [A stopped car or a wall](#a-stopped-car-or-a-wall). |
 | `enable_corner_setup` | `false` (since 2026-10-27; was `true`) | Shipped off: no move to the outside before a turn. Corridor centering works as before. To turn it on, set it to `true` in the YAML and restart. |
 | `narrow_corridor_speed` | `3.571` (since 2026-10-27; was `2.5`) | Set it to `max_speed` or above to turn the narrow-corridor slowdown off. |
@@ -1805,3 +1807,38 @@ The map racer does not have this rule. It was tried there: it saved almost no ti
 Set `near_wall_speed: 0.0` in `gap_follow.yaml` and restart. That gives back the old behaviour exactly.
 
 A `near_wall_margin` of 2 cm saves more time but touched walls more often in the simulator, so it ships at 3 cm. The numbers are in `tools/run_analysis/results/2026-12-24-near-wall-speed.md`.
+
+## Keeping the way out ahead
+
+**Added 2026-12-25. Tested in the simulator and on recorded scans only, not yet on the floor.**
+
+### What was wrong
+
+On 2026-11-11 car 2 stopped nose-in after the same U-turn twice, for 12 and 14 s (runs `20261111-142036` and `-142254`).
+
+It was not slow to see the turn. 1.25 s before it stopped it was aimed at the real way out, ahead of it. Then it left that for an opening at 80° to its left that looked 10 m deep, curled round the post and drove its nose at the inner wall.
+
+That opening was not there. In a hard turn the LiDAR loses most of the wall on the inside of the turn, and gets it back when the car straightens. The likely reason is that the car leans and the LiDAR looks over the wall. That is a guess: nothing on the car recorded the lean.
+
+### The new rule
+
+While the opening the car is driving at is still there, an opening that lies wholly more than 50° to the side (`gap_keep_ahead_deg`) does not replace it, however deep it looks.
+
+"Still there" means it passes the same depth and width checks as before, and its edge is within about 8° of where the car last aimed, because a turning car sees the edge move a little every scan.
+
+### What did not change
+
+- Under 1 m/s, or while following another car, the rule does nothing. A slow car, or one stuck behind another, can still try another way out.
+- When the way ahead closes, the car takes the opening beside it, so a real hairpin is still driven.
+- An opening that reaches to within 50° of the nose can still win on its score.
+- It only chooses between openings that already passed every check. All speed limits and stops are the same, and so is LB.
+
+### Trying it on the floor
+
+Drive car 2 alone in a time trial through a U-turn round a post, 2 or 3 laps, with a hand on LB.
+
+Working when the car goes round the post, straightens, and drives on along the course. Let go of LB if it keeps turning round the post.
+
+### Turning it off
+
+Set `gap_keep_ahead_deg: 0.0` in `gap_follow.yaml` and restart. That gives back the old behaviour exactly. The numbers are in `tools/run_analysis/results/2026-12-25-keep-the-way-ahead.md`.
