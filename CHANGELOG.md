@@ -11,7 +11,19 @@ changes and new/removed parameters called out explicitly. Upstream
 submodule bumps don't go here (see `docs/git-setup.md`) — this file is
 for changes the team made.
 
-## 2026-12-17 (latest): the Wiimote connects from its launch command; the driver is a submodule
+## 2026-12-25 (latest): Lichtblick is view only
+
+Lichtblick could change any setting on any node and call any service on a running car, `/slam_toolbox/reset` included. It could not drive one: publishing has been off since 2026-09-27. Now it can only watch. Tune from the web dashboard.
+
+**Needs doing on each car**: [Making a car view only](docs/web-dashboard.md#making-a-car-view-only). Not yet run on a car.
+
+### web_dashboard (submodule)
+
+- `src/web_dashboards` moves to `c05c4ca`: `parameters`, `parametersSubscribe` and `services` leave the bridge's `capabilities`. All three have to go, because the bridge gives `parametersSubscribe` the same permission as `parameters`. Nothing else changes from `836a004`.
+- Checked with foxglove-sdk 0.25.1 and 0.28.0, the versions inside car 1's bridge (3.4.1) and car 2's (3.6.0): with those permissions a client's setting change and service call arrived; without them both were refused.
+- Cost: Lichtblick can't show a node's settings either. Use `ros2 param get` on the car.
+
+## 2026-12-17: the Wiimote connects from its launch command; the driver is a submodule
 
 `ros2 launch racerbot_wiimote_driver wiimote_teleop_launch.py` (or `wiimote_driver_launch.py`) now gets the Wiimote connected by itself and prints what to press: the red SYNC button for a first pairing, any button to wake a paired one. Before, you ran `wiimote_connect` by hand first. Tested with the driver's pytest suite against fake `bluetoothctl` (17 passed; every new test was checked to fail with the code broken). Not yet run on the car.
 
