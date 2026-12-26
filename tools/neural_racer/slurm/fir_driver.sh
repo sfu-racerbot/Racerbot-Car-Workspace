@@ -79,8 +79,10 @@ case "${1:-help}" in
         need "${BASE}/prepared" prepare
         need "${BASE}/bench/benchmark.json" benchmark
         if [[ "${DRY}" != "1" ]]; then
-            py -m neural_racer_train.driver_train --setup "${SETUP}" --check | tee /dev/stderr | grep -q "NOBODY" \
-                && { echo "Not submitted: a person has to put their name on signed_off_by in ${SETUP}." >&2; exit 3; }
+            said="$(py -m neural_racer_train.driver_train --setup "${SETUP}" --check)"; echo "${said}"
+            if [[ "${said}" != *"signed off by: "* || "${said}" == *NOBODY* ]]; then
+                echo "Not submitted: a person has to put their name on signed_off_by in ${SETUP}." >&2; exit 3
+            fi
         fi
         envs=6144; [[ -f "${BASE}/bench/benchmark.json" ]] && envs="$(py -c "import json; print(json.load(open('${BASE}/bench/benchmark.json'))['chosen']['num_envs'])")"
         for seed in ${NR_DRIVER_SEEDS:-0 1 2}; do

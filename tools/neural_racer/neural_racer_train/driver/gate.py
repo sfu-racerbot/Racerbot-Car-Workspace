@@ -40,7 +40,7 @@ def plan(settings: Path, model: Path, car: str, seeds: int = 3) -> list:
     """Every run, as (rule, job)."""
     def job(driver, track, floor, scale=1.0, seed=1, **more):
         return dict(settings=str(settings), model=str(model) if driver == 'neural' else None, driver=driver, track=track, floor=floor,
-                    scale=scale, seed=seed, laps=3, car=car, rival=None, max_speed=6.0, **more)
+                    scale=scale, seed=seed, laps=3, car=car, rival=None, max_speed=5.0, **more)
     out = []
     tracks = race.tracks_in(settings)
     for track in (t for t in tracks if t.startswith('ramp_')):
