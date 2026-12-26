@@ -1,0 +1,41 @@
+# car_autotest: the staged autotester. THIS NODE DRIVES THE CAR on /drive.
+# docs/autotester.md explains every value. Car 2 values; car 1's body is
+# assumed the same (docs/hardware-reference.md).
+car_autotest:
+  ros__parameters:
+    stages: [1, 2, 3, 4]      # 1 straight, 2 circles, 3 speed steps and stops, 4 steering steps and slalom
+    wheels_off: false         # true runs stage 0 only, with the car on a stand
+    wait_for_room: true       # on a no-go, wait for the operator to move the car, then check once more
+    # --- Caps. A first floor session stays at 3.0 m/s; raise after a clean one (at most 5.0).
+    speed_cap: 3.0            # m/s, never commanded above
+    steer_left: 0.43          # rad (car 2 full lock 0.509)
+    steer_right: -0.43        # rad (car 2 full lock -0.448)
+    # --- The room check before each manoeuvre and the guard during it.
+    margin: 0.25              # m of clear floor round the body on every plan
+    guard_margin: 0.15        # m kept past the full stopping distance, every tick
+    brake_decel: 3.0          # m/s^2 assumed for stopping distances (car 2 measured ~4)
+    brake_delay: 0.24         # s, car 2 race-day braking delay (braking_lag.py, run 20261111-152132)
+    understeer_allowance: 0.6 # every turn is also checked 60% wider
+    unseen_after_stop: 0.5    # m: a plan may run into unseen floor only this far past its stopping distance
+    accel_cmd: 2.5            # m/s^2 ramp of the speed command
+    input_timeout: 0.25       # s; an older scan or speed brakes
+    stopped_speed: 0.05       # m/s
+    still_sec: 0.5            # s stopped before a room check
+    spin_ratio: 1.4           # turning this many times what is asked, for spin_sec, brakes
+    spin_sec: 0.3
+    max_retries: 1            # a manoeuvre interrupted by letting go of LB is retried once
+    max_range: 10.0           # m; returns past this count as open floor up to this distance
+    min_voltage: 10.5         # V, 3S battery
+    # --- Car 2's body (measured 2026-11-23; front and rear reach are bounds).
+    half_width: 0.135
+    front_reach: 0.445
+    rear_reach: 0.12
+    lidar_x: 0.265
+    wheelbase: 0.36           # the wheelbase steering commands refer to
+    # --- Topics.
+    drive_topic: /drive
+    status_topic: /car_explorer/autotest_status
+    use_map: false            # true: the SLAM map vouches for floor the scan cannot see
+    rate_hz: 40.0
+    deadman_button: 4         # LB
+    joy_timeout_sec: 0.5

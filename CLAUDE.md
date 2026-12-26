@@ -101,7 +101,7 @@ Arbitration: `/teleop` (priority 100) always beats `/drive` (priority 10) while 
 | `imu_bridge` | local | the only owner of `/imu/*`: calibrated IMU, `/imu/status` (which `neural_racer` requires), `/odom/fused`, `/steering/measured` and gyro odometry; never publishes drive topics — see `src/imu_bridge/README.md` |
 | `racerbot_wiimote` (`racerbot_wiimote_driver`, `racerbot_wiimote_msgs`) | team git submodule `sfu-racerbot/ros2_wiimote_driver` `main` (pinned; fix it there, then bump the pointer) | Wiimote → `/wiimote/joy`, never `/joy`. `wiimote_teleop_launch.py` is a manual control layer: run it instead of `teleop_launch.py`, never beside it — see `docs/wiimote.md` |
 | `racerbot_launch` | local | launch glue not owned by any single driver repo (SLAM, race-day localization+pure_pursuit combos, `ros2 run racerbot_launch map_course`). Daily commands: `docs/launchstart.md` |
-| `car_explorer` | local | finds the car's limits by stepping `gap_follow`'s speed and cornering settings; `explorer_node` publishes no drive topic. Simulator-validated only — see `docs/explorer.md` |
+| `car_explorer` | local | finds the car's limits by stepping `gap_follow`'s speed and cornering settings; `explorer_node` publishes no drive topic. Its `autotest_node` **does drive** (`/drive`, LB required): staged calibration manoeuvres. Simulator-validated only — see `docs/explorer.md` and `docs/autotester.md` |
 
 `slam_toolbox` is apt-installed (`ros-jazzy-slam-toolbox`), not vendored.
 

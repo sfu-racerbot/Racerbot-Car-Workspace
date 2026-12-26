@@ -365,6 +365,10 @@ Comparing the last three is how you diagnose "why isn't the car doing what my co
 - An information ledger (grip, braking and steering seconds) picks the next test and decides when the session may end.
 - It publishes no drive topic, only the latched `/car_explorer/status`. The logic is in `explorer.py`, with no rclpy.
 - The fitter is `tools/f1tenth_sim/sim_fidelity/explorer_fit.py`. Simulator-validated only (`tools/f1tenth_sim/explore_sim.py`). See [explorer.md](explorer.md).
+- **`autotest_node` drives.** It publishes to `/drive` only; `check_drive_topic` refuses anything else but `/test_only/`. It runs staged manoeuvres: 0 wheels off on a stand, 1 straights, 2 steady circles both ways, 3 speed steps and hard stops, 4 steering steps and slalom.
+- Before each manoeuvre it stands still, plans the path and checks it against the scan (the body plus `margin`; turns are also checked `understeer_allowance` wider; unseen floor is allowed only past the stopping distance). A guard brakes on any tick with anything, or anything unseen, within the full stopping distance.
+- Its LB deadman is applied in the node's tick after the decisions, and there is no `enable_deadman` setting. `speed_cap` is 3.0 (max 5.0).
+- The logic is in `autotest.py`, with no rclpy, and the simulator harness is `tools/f1tenth_sim/autotest_sim.py`. It has never run on a car. See [autotester.md](autotester.md).
 
 #### `racerbot_doctor`
 
