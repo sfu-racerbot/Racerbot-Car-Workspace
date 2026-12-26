@@ -153,6 +153,7 @@ def generate_launch_description():
     from pure_pursuit import run_commands, time_trial
     from pure_pursuit.race_line import line_problem
     from racerbot_car.layers import effective_values, layered, launch_car_id
+    from ramp_support.settings import DRIVER_PARAMETERS
 
     # Read pure_pursuit's own config at generation time (same pattern
     # particle_filter's localize_launch.py and pure_pursuit_launch.py
@@ -195,6 +196,11 @@ def generate_launch_description():
         description='true: one car against the clock. Turns off everything that assumes another car: '
                     'following, overtaking and pass planning. It still brakes for anything in its path. '
                     'Never with another car on the track.')
+    ramps_arg = DeclareLaunchArgument(
+        'ramps', default_value='false',
+        description='true: a course with ramps. Starts ramp_node and drives on its scan and speed limit; needs imu:=true, '
+                    'and the RealSense running on car 2. With run_dir, ramps marked in map_ramps.yaml are used too. '
+                    'Ships off; simulator-validated only (docs/ramps.md).')
     imu_args = [
         DeclareLaunchArgument(
             'imu', default_value='true',
@@ -222,6 +228,9 @@ def generate_launch_description():
         imu = LaunchConfiguration('imu').perform(context)
         odometry_topic = pf_odometry_topic(
             imu, LaunchConfiguration('pf_gyro_odom').perform(context), run_dir)
+        ramps = _flag('ramps', LaunchConfiguration('ramps').perform(context))
+        if ramps and not _flag('imu', imu):
+            raise RuntimeError('ramps:=true needs imu:=true: without the IMU the car cannot tell a slope from a floor.')
         imu_actions = []
         if _flag('imu', imu):
             hardware, _ = select_imu_hardware(
@@ -231,7 +240,8 @@ def generate_launch_description():
                     get_package_share_directory('imu_bridge'),
                     'launch', 'vehicle_state_launch.py')),
                 # PF owns map -> laser; racing must never parent odom.
-                launch_arguments={'hardware': hardware, 'publish_odom_tf': 'false'}.items()))
+                launch_arguments={'hardware': hardware, 'publish_odom_tf': 'false',
+                                  **({'remove_gravity': 'true'} if ramps else {})}.items()))
         steering_law = LaunchConfiguration('steering_law').perform(context)
         solo = LaunchConfiguration('time_trial').perform(context)
         solo_overrides = time_trial.overrides(solo)
@@ -277,7 +287,8 @@ def generate_launch_description():
                     'pure_pursuit_launch.py')),
                 launch_arguments={'waypoints_file': waypoints,
                                   'steering_law': steering_law,
-                                  'time_trial': solo}.items(),
+                                  'time_trial': solo,
+                                  'ramps': str(ramps).lower()}.items(),
             )
         else:
             # Saved-map race: the map is a fixed file and no SLAM runs, so
@@ -292,7 +303,13 @@ def generate_launch_description():
                 name='pure_pursuit_node', output='screen',
                 parameters=[*pp_layers, {
                     'waypoints_file': waypoints, 'steering_law': steering_law,
-                    'opponent_detection_settle_sec': 0.0}, solo_overrides])
+                    'opponent_detection_settle_sec': 0.0}, solo_overrides,
+                    DRIVER_PARAMETERS if ramps else {}])
+            if ramps:       # pure_pursuit_launch.py starts it in the other case
+                localize.append(IncludeLaunchDescription(
+                    PythonLaunchDescriptionSource(os.path.join(
+                        get_package_share_directory('ramp_support'), 'launch', 'ramp_launch.py')),
+                    launch_arguments={'ramp_map_yaml': map_yaml}.items()))
         if seeder is None:
             return imu_actions + localize + [pure_pursuit]
 
@@ -310,5 +327,5 @@ def generate_launch_description():
             OnProcessExit(target_action=seeder, on_exit=after_seed))]
 
     return LaunchDescription([waypoints_arg, run_dir_arg, profile_arg, steering_law_arg, seed_arg, start_arg,
-                              time_trial_arg,
+                              time_trial_arg, ramps_arg,
                               *imu_args, OpaqueFunction(function=layers)])

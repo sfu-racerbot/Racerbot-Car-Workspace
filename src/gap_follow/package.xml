@@ -13,6 +13,7 @@
   <depend>ackermann_msgs</depend>
   <depend>std_msgs</depend>
   <depend>drive_intent</depend>
+  <depend>ramp_support</depend>
   <!-- gap_follow_launch.py includes imu_bridge's vehicle_state_launch.py for steering_damping:=true -->
   <exec_depend>imu_bridge</exec_depend>
   <exec_depend>racerbot_car</exec_depend>

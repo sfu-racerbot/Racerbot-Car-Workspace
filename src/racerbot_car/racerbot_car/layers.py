@@ -14,6 +14,7 @@ SHARED_CONFIGS = {
     'pure_pursuit.yaml': 'src/pure_pursuit/config/pure_pursuit.yaml',
     'neural_racer.yaml': 'src/neural_racer/config/neural_racer.yaml',
     'odom_calibration.yaml': 'src/odom_calibration/config/odom_calibration.yaml',
+    'ramps.yaml': 'src/ramp_support/config/ramps.yaml',
 }
 
 

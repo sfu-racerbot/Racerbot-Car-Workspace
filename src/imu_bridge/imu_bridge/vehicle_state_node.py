@@ -51,6 +51,7 @@ from sensor_msgs.msg import Imu, JointState
 from tf2_msgs.msg import TFMessage
 from tf2_ros import TransformBroadcaster
 
+from ramp_support.tilt import GravityOut
 from imu_bridge.vehicle_state import (
     MODE_CLAMPED,
     MODE_FUSED,
@@ -102,6 +103,8 @@ class VehicleStateNode(Node):
         self.declare_parameter('steering_rate_hz', 50.0)
         self.declare_parameter('imu_odom_frame', 'odom_imu')
         self.declare_parameter('publish_odom_tf', False)
+        # A course with ramps (docs/ramps.md): take gravity out of the forward accelerometer on a slope.
+        self.declare_parameter('remove_gravity', False)
         self.declare_parameter('odom_frame', 'odom')
         self.declare_parameter('base_frame', 'base_link')
         # Every estimator knob, defaulting to EstimatorConfig's own defaults
@@ -148,6 +151,8 @@ class VehicleStateNode(Node):
         self.cfg = EstimatorConfig(**kwargs)   # raises on a bad value, loudly
         self.est = VehicleStateEstimator(self.cfg)
         self.odo = GyroOdometry(self.est)
+        self.wheel_speed = 0.0
+        self.gravity_out = ({'bno': GravityOut(), 'vesc': GravityOut()} if p('remove_gravity') else None)
 
         self.pub_odom = self.create_publisher(Odometry, fused_topic, PUB_QOS)
         self.pub_steering = self.create_publisher(JointState, steering_topic, PUB_QOS)
@@ -181,11 +186,14 @@ class VehicleStateNode(Node):
 
     def _on_imu(self, source, msg):
         self.imu_count[source] += 1
-        self.est.on_imu(source, time.monotonic(), _stamp_s(msg.header.stamp),
-                        msg.linear_acceleration.x, msg.linear_acceleration.z,
-                        msg.angular_velocity.z)
+        a, w = msg.linear_acceleration, msg.angular_velocity
+        stamp, forward = _stamp_s(msg.header.stamp), a.x
+        if self.gravity_out is not None:
+            forward = self.gravity_out[source](stamp, (a.x, a.y, a.z), (w.x, w.y, w.z), self.wheel_speed)
+        self.est.on_imu(source, time.monotonic(), stamp, forward, a.z, w.z)
 
     def _on_odom(self, msg):
+        self.wheel_speed = msg.twist.twist.linear.x
         e = self.est.on_wheel(time.monotonic(), msg.twist.twist.linear.x)
         self.modes[e.mode] += 1
         msg.twist.twist.linear.x = float(e.speed)

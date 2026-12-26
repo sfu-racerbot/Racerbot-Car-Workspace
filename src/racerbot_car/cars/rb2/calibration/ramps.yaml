@@ -1,0 +1,7 @@
+ramp_node:
+  ros__parameters:
+    lidar_height: 0.11           # m above the floor: docs/hardware-reference.md
+    # The RealSense's lens. MEASURE: all three are guesses, nobody has measured the mount.
+    camera_x: 0.32               # m ahead of the rear axle
+    camera_height: 0.15          # m above the floor
+    camera_pitch_up_deg: 0.0

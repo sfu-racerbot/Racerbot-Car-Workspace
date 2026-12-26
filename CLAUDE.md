@@ -102,7 +102,7 @@ Arbitration: `/teleop` (priority 100) always beats `/drive` (priority 10) while 
 | `racerbot_wiimote` (`racerbot_wiimote_driver`, `racerbot_wiimote_msgs`) | team git submodule `sfu-racerbot/ros2_wiimote_driver` `main` (pinned; fix it there, then bump the pointer) | Wiimote → `/wiimote/joy`, never `/joy`. `wiimote_teleop_launch.py` is a manual control layer: run it instead of `teleop_launch.py`, never beside it — see `docs/wiimote.md` |
 | `racerbot_launch` | local | launch glue not owned by any single driver repo (SLAM, race-day localization+pure_pursuit combos, `ros2 run racerbot_launch map_course`). Daily commands: `docs/launchstart.md` |
 | `car_explorer` | local | finds the car's limits by stepping `gap_follow`'s speed and cornering settings; `explorer_node` publishes no drive topic. Its `autotest_node` **does drive** (`/drive`, LB required): staged calibration manoeuvres. So does `venue_tuner_node`, up to the grip limit. Simulator-validated only — see `docs/explorer.md`, `docs/autotester.md` and `docs/venue-tuner.md` |
-| `ramp_support` | local | ramp geometry shared by the simulators, the course map and the drivers; pure Python, no `rclpy`, runs unsourced — see `docs/ramps.md` |
+| `ramp_support` | local | ramp geometry shared by the simulators, the course map and the drivers, plus support code `ramp_node` (`/scan` + IMU + depth → `/scan/ramps`, `/ramp/state`; started by the drivers' `ramps:=true`, off by default, never publishes a drive topic). Only `ramp_node.py` imports `rclpy`; the rest runs unsourced — see `docs/ramps.md` |
 
 `slam_toolbox` is apt-installed (`ros-jazzy-slam-toolbox`), not vendored.
 

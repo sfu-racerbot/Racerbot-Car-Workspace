@@ -2,10 +2,12 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from pure_pursuit import time_trial
+from ramp_support.settings import DRIVER_PARAMETERS
 from racerbot_car.layers import effective_values, layered, launch_car_id
 
 
@@ -53,8 +55,17 @@ def generate_launch_description():
                     'Never with another car on the track.'
     )
 
-    def node(context):
-        return [Node(
+    ramps_arg = DeclareLaunchArgument(
+        'ramps', default_value='false',
+        description='true: a course with ramps. Starts ramp_node and drives on its scan and speed limit; needs the IMU stack (race_launch.py starts it). '
+                    'Ships off; simulator-validated only (docs/ramps.md).')
+
+    def nodes(context):
+        ramps = LaunchConfiguration('ramps').perform(context).strip().lower()
+        if ramps not in ('true', '1', 'false', '0'):
+            raise RuntimeError(f"ramps:={ramps!r}: expected 'true' or 'false'")
+        ramps = ramps in ('true', '1')
+        actions = [Node(
             package='pure_pursuit',
             executable='pure_pursuit_node',
             name='pure_pursuit_node',
@@ -64,7 +75,12 @@ def generate_launch_description():
                 {'waypoints_file': LaunchConfiguration('waypoints_file'),
                  'steering_law': LaunchConfiguration('steering_law')},
                 time_trial.overrides(LaunchConfiguration('time_trial').perform(context)),
+                DRIVER_PARAMETERS if ramps else {},
             ],
         )]
+        if ramps:
+            actions.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(os.path.join(
+                get_package_share_directory('ramp_support'), 'launch', 'ramp_launch.py'))))
+        return actions
 
-    return LaunchDescription([waypoints_arg, steering_law_arg, time_trial_arg, OpaqueFunction(function=node)])
+    return LaunchDescription([waypoints_arg, steering_law_arg, time_trial_arg, ramps_arg, OpaqueFunction(function=nodes)])
