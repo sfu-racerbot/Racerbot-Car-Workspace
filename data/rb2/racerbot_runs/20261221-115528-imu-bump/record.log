@@ -1,0 +1,20 @@
+[WARN] [ros2bag]: Positional "topics" argument deprecated. Please use optional "--topics" argument instead.
+stdin is not a terminal device. Keyboard handling disabled.[INFO] [1797879340.780282184] [rosbag2_recorder]: Press SPACE for pausing/resuming
+[INFO] [1797879340.780293352] [rosbag2_recorder]: Event publisher thread: Started
+[INFO] [1797879340.795970746] [rosbag2_recorder]: Starting recording to '/home/racerbotcar-2/racerbot-ws/data/rb2/racerbot_runs/20261221-115528-imu-bump/bag'
+[INFO] [1797879340.799590120] [rosbag2_recorder]: Listening for topics...
+[INFO] [1797879340.799619208] [rosbag2_recorder]: Topics discovery started.
+[INFO] [1797879340.799798988] [rosbag2_recorder]: Recording...
+[INFO] [1797879341.228957126] [rosbag2_recorder]: Subscribed to topic '/imu/bno/data'
+[INFO] [1797879341.231553726] [rosbag2_recorder]: Subscribed to topic '/imu/bno/raw'
+[INFO] [1797879341.233642443] [rosbag2_recorder]: Subscribed to topic '/imu/data'
+[INFO] [1797879341.235906811] [rosbag2_recorder]: Subscribed to topic '/sensors/imu/raw'
+[INFO] [1797879341.239248899] [rosbag2_recorder]: Subscribed to topic '/imu/status'
+[INFO] [1797879341.241106443] [rosbag2_recorder]: Subscribed to topic '/imu/vesc/data'
+[INFO] [1797879341.247651448] [rosbag2_recorder]: Subscribed to topic '/sensors/imu'
+[INFO] [1797879341.250647513] [rosbag2_recorder]: Subscribed to topic '/sensors/core'
+[INFO] [1797879411.780179894] [rosbag2_recorder]: Topics discovery stopped.
+[INFO] [1797879411.780558238] [rosbag2_recorder]: Pausing recording.
+[INFO] [1797879411.780681824] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[INFO] [1797879411.791027796] [rosbag2_recorder]: Recording stopped
+[INFO] [1797879411.803350544] [rosbag2_recorder]: Event publisher thread: Exited

@@ -130,6 +130,15 @@ def test_a_car_driven_at_a_wall_stops_at_it_and_can_back_away(room):
     assert backed[-1] < front[-1] - 0.05
 
 
+def test_a_lidar_wall_offset_does_not_move_where_the_car_stops(room):
+    """The offset moves what the LiDAR sees, not the walls a car hits: it still stops at x = 2."""
+    import yaml
+    (Path(room).parent / 'catalog.yaml').write_text(yaml.safe_dump({'room': {'lidar_wall_offset_m': 0.04}}))
+    front, speeds, *_ = drive_at_wall(room, STOP)
+    assert WALL - 2.5 * 0.025 * 1.5 < front.max() <= WALL + 1e-6
+    assert speeds[-1] == 0.0
+
+
 def test_without_contact_stop_the_car_drives_through(room):
     """The behaviour contact_stop replaces: the chassis ends up inside the wall."""
     front, *_ = drive_at_wall(room, PROFILES['plant'])

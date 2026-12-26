@@ -339,7 +339,7 @@ Comparing the last three is how you diagnose "why isn't the car doing what my co
 #### `race_diagnostics`
 
 - A read-only run recorder and post-run analyzer.
-- `auto_record`, started by every bringup (`record:=false` turns it off), records each run of any algorithm: any non-bringup publisher on `/drive` and the other command topics, ours or team A's. It runs `record_run.py` with `name_prefix:=auto_`.
+- `auto_record`, started by every bringup (`record:=false` turns it off), records each run of any algorithm, and manual driving: any non-bringup publisher on `/drive`, `/teleop` and the other command topics, ours or team A's. `/teleop` has been in the list since 2026-11-22, so a manual session records from `teleop_launch.py` opening until it closes. It runs `record_run.py` with `name_prefix:=auto_`.
 - It never records beside another recorder (`race_diag_node`, `rosbag2_recorder*`).
 - It reads the graph, subscribes to `/joy` (LB state) and publishes `/auto_record/start`. It publishes no drive topic.
 - A paused standby recorder waits while idle, and nothing joins the graph while LB is held. The logic is in `auto_record.py`, with no rclpy.
@@ -348,6 +348,23 @@ Comparing the last three is how you diagnose "why isn't the car doing what my co
 - The analyzer checks pipeline health, pose lag, watchdog stops and the rosbag. It only subscribes.
 - Each run also gets `metadata/`. It holds the git state and diff of racerbot-ws (which includes `tools/imu_calibration/`), copies of the IMU calibration, and every node's parameters. `snapshot_params` collects the parameters, and only calls parameter services. See [run-diagnostics.md](run-diagnostics.md).
 - `tools/run_analysis/imu_report.py <run>` compares gyro, steering-model and LiDAR turn rates, and SLAM's heading corrections.
+
+#### `racerbot_console`
+
+- The `racerbot` terminal menu for test sessions (`tools/console/racerbot`, in tmux). Textual lives in its own venv from `tools/console/install.sh`.
+- Step 1 is watch only: a status line (hardware and driving layer from `/proc`, LB from `/joy`, battery with the doctor's thresholds), a car and Jetson panel, the doctor, the run list and run reports.
+- It subscribes only and publishes nothing. `test_no_drive_paths.py` refuses publishers, service and action clients, deadman or safety parameter names, and any job that can move the car or `ros2 launch`.
+- Only `ros_reader.py` imports rclpy. `test_app.py` needs Textual and is skipped without it. The deliberate breaks are in `tools/mutations/console.json`.
+- Starting a driving layer from the menu is step 2 and is not built. See [console.md](console.md).
+
+#### `car_explorer`
+
+- `explorer_node` first maps the course: one gentle lap on SLAM's `map` pose, keeping the straight room per place and heading.
+- It then steps `gap_follow`'s `max_speed` and `max_lateral_accel` up through its `set_parameters` service until the car slides, emergency-brakes, or comes within its reaction distance plus `wall_margin` (3 cm) of its path. Then it backs off.
+- Stop tests set `max_speed` and `min_speed` to 0.5 m/s, and restore gap_follow's own `min_speed`, read with `get_parameters`. They run only where the map and the live scan both show room.
+- An information ledger (grip, braking and steering seconds) picks the next test and decides when the session may end.
+- It publishes no drive topic, only the latched `/car_explorer/status`. The logic is in `explorer.py`, with no rclpy.
+- The fitter is `tools/f1tenth_sim/sim_fidelity/explorer_fit.py`. Simulator-validated only (`tools/f1tenth_sim/explore_sim.py`). See [explorer.md](explorer.md).
 
 #### `racerbot_doctor`
 

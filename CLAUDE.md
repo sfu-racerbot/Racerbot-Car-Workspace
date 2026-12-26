@@ -95,11 +95,13 @@ Arbitration: `/teleop` (priority 100) always beats `/drive` (priority 10) while 
 | `drive_intent` | local | shared schema + trajectory prediction for `/drive_intent`; pure Python, no `rclpy`, plus a single-header C++ port for `racerbot_a`/`racerbot_b` — see `docs/drive-intent.md` |
 | `racerbot_sim` | local | F1TENTH Gym behind the car's own topics, so the real stack runs unchanged above it; `sim_race_launch.py` runs two cars. Has a hard interlock against running beside real drivers — see `docs/ros-simulator.md` |
 | `web_dashboard` (+ `usb_cam_stream`) | git submodule `src/web_dashboards` → [sfu-racerbot/web-dashboards](https://github.com/sfu-racerbot/web-dashboards) (`main`) | car-side server of the browser dashboard; runs at boot on both cars; publishes to no ROS topic. Start with `ros2 launch racerbot_launch dashboard_launch.py` — see `docs/web-dashboard.md` |
-| `race_diagnostics` | local | read-only run recorder (`auto_record`, started by every bringup) + post-run analyzer; runs go under `data/<id>/` — see `docs/run-diagnostics.md` |
+| `race_diagnostics` | local | read-only run recorder (`auto_record`, started by every bringup, records manual driving too) + post-run analyzer; runs go under `data/<id>/` — see `docs/run-diagnostics.md` |
 | `racerbot_doctor` | local | read-only hardware + bringup self-check, `ros2 run racerbot_doctor doctor`; never publishes |
+| `racerbot_console` | local | the `racerbot` terminal menu for test sessions, watch only: subscribes, publishes nothing, and can't start anything that moves the car — see `docs/console.md` |
 | `imu_bridge` | local | the only owner of `/imu/*`: calibrated IMU, `/imu/status` (which `neural_racer` requires), `/odom/fused`, `/steering/measured` and gyro odometry; never publishes drive topics — see `src/imu_bridge/README.md` |
 | `racerbot_wiimote` (`racerbot_wiimote_driver`, `racerbot_wiimote_msgs`) | team git submodule `sfu-racerbot/ros2_wiimote_driver` `main` (pinned; fix it there, then bump the pointer) | Wiimote → `/wiimote/joy`, never `/joy`. `wiimote_teleop_launch.py` is a manual control layer: run it instead of `teleop_launch.py`, never beside it — see `docs/wiimote.md` |
 | `racerbot_launch` | local | launch glue not owned by any single driver repo (SLAM, race-day localization+pure_pursuit combos, `ros2 run racerbot_launch map_course`). Daily commands: `docs/launchstart.md` |
+| `car_explorer` | local | finds the car's limits by stepping `gap_follow`'s speed and cornering settings; `explorer_node` publishes no drive topic. Simulator-validated only — see `docs/explorer.md` |
 
 `slam_toolbox` is apt-installed (`ros-jazzy-slam-toolbox`), not vendored.
 
