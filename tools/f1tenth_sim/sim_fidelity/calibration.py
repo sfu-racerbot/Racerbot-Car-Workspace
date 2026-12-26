@@ -598,7 +598,8 @@ def calibration_for_car(car_id: str | None = None) -> CarCalibration:
         speed = FLOORS['slam_speed_2026_11_rb2'].overrides
         calibration = replace(calibration, **{key: speed[key] for key in
                               ('odom_speed_scale', 'speed_command_scale')})
-    return replace(calibration, **measured_body(car_id, calibration))
+    calibration = replace(calibration, **measured_body(car_id, calibration))
+    return replace(calibration, **RB2_REPLAY) if car_id == 'rb2' else calibration
 
 
 # Car 2, weighed and tape-measured on 2026-11-23 (one scale, one axle at a time; tape on the floor,
@@ -642,6 +643,43 @@ RB1_MEASURED = dict(
 RB1_ASSUMED = dict(
     body_length=(0.495, "ASSUMED about the same as car 2's (team, 2026-12-24); car 1's bumpers were never measured"),
 )
+# Car 2 replayed against SLAM, fitted 2026-12-24 (fit_replay.py, model "clamp"; docs/sim-calibration.md "Steering
+# that answers sooner"). The recorded commands of six race-day runs were driven through the plant and these ten numbers
+# chosen so it moves like the car did; every one of the four kept-aside sets, on four days, then improved.
+# Split by what they belong to: a new floor should only move RB2_REPLAY_FLOOR.
+RB2_REPLAY_FIT_RUNS = ("20261111-135934", "20261111-142254", "20261111-152132",
+                       "20261111-135453", "20261111-140322", "20261111-142604")
+RB2_REPLAY_CAR = dict(
+    steering_delay_ticks=1,
+    steering_servo_gain=25.9499,
+    steering_rate_max=2.45462,
+    # 1.016 x command + 0.00797 rad up to 0.4 rad, then straight to the measured full lock.
+    steering_linkage=((-0.6, -0.44752), (-0.4, -0.398446), (0.4, 0.414386), (0.6, 0.509071)),
+    # Effective, not weighed: it also absorbs what the tyre model leaves out. A flat slab of this car is 0.105 kg m^2.
+    yaw_inertia=0.119022,
+)
+RB2_REPLAY_FLOOR = dict(
+    surface_friction=0.477383,
+    cornering_stiffness_front=9.2319,
+    cornering_stiffness_rear=15.341,
+    longitudinal_grip_coupling=0.135376,
+)
+RB2_REPLAY = {**RB2_REPLAY_CAR, **RB2_REPLAY_FLOOR}
+# The same fields as they were before that fit; the floor profiles measured earlier were scored on these and keep them.
+RB2_BEFORE_REPLAY = dict(
+    steering_delay_ticks=3, steering_servo_gain=15.0, steering_rate_max=3.2, steering_linkage=None,
+    yaw_inertia=0.04712 * (RB2_FRONT_AXLE_KG + RB2_REAR_AXLE_KG) / 3.74,
+    surface_friction=0.55, cornering_stiffness_front=4.718, cornering_stiffness_rear=5.4562,
+    longitudinal_grip_coupling=1.0)
+
+# How far each number could plausibly be off, (low, high), for training and testing against more than one world: 5% to
+# 95% over resampled runs and the best value on each of four days (replay_fit_2026_12.json "ranges"). The tyre stiffness
+# is force per radian per unit load, surface_friction x cornering_stiffness, which is what the replays pin down.
+PLAUSIBLE_CAR = {'rb2': dict(steering_delay_ticks=(0, 2), steering_servo_gain=(15.0, 32.0), steering_rate_max=(1.8, 2.8),
+                             steering_trim=(0.004, 0.013), yaw_inertia=(0.085, 0.125))}
+PLAUSIBLE_FLOOR = {'rb2': dict(surface_friction=(0.375, 0.60), front_tyre_slope=(3.3, 4.6), rear_tyre_slope=(5.0, 8.2),
+                               longitudinal_grip_coupling=(0.0, 0.4))}
+
 MEASURED_BODY = {'rb1': RB1_MEASURED, 'rb2': RB2_MEASURED}
 ASSUMED_BODY = {'rb1': RB1_ASSUMED}
 
@@ -1057,6 +1095,43 @@ FLOORS[STOP_FLOOR] = replace(
 )
 
 
+FLOORS["sliding_2026_12_rb2"] = Floor(
+    name="sliding_2026_12_rb2",
+    description="Car 2 on tyres that can let go, fitted like the default (fit_replay.py, model 'sliding') and passing the "
+                "same four kept-aside sets. Replays no closer than the default's friction clamp, so it is not the default; "
+                "use it to see whether a driver survives a car that can slide.",
+    measured_car="rb2", fit_runs=RB2_REPLAY_FIT_RUNS, held_out_runs=(),
+    overrides=dict(
+        floor="sliding_2026_12_rb2", surface_friction=0.55, steering_delay_ticks=1,
+        steering_servo_gain=21.759, steering_rate_max=2.60623,
+        steering_linkage=((-0.6, -0.44752), (-0.4, -0.426375), (0.4, 0.438896), (0.6, 0.509071)),
+        yaw_inertia=0.084958,
+        cornering_stiffness_front=8.61812, cornering_stiffness_rear=13.6271,
+        tyre_model=TyreModel(0.491477, 0.905857, 1.05505, 0.6574),
+    ),
+    sources=dict.fromkeys(("surface_friction", "steering_delay_ticks", "steering_servo_gain", "steering_rate_max",
+                           "steering_linkage", "yaw_inertia", "cornering_stiffness_front", "cornering_stiffness_rear",
+                           "tyre_model"), "fit_replay.py, model sliding, replay_fit_2026_12.json"),
+)
+FLOORS["before_replay_2026_12_rb2"] = Floor(
+    name="before_replay_2026_12_rb2",
+    description="Car 2's default before the December 2026 replay fit, for comparisons.",
+    measured_car="rb2", fit_runs=(), held_out_runs=(),
+    overrides=dict(RB2_BEFORE_REPLAY, floor="before_replay_2026_12_rb2"),
+    sources=dict.fromkeys(RB2_BEFORE_REPLAY, "the default until 2026-12-24"),
+)
+# Floors measured on the plant as it was before the replay fit: with_floor puts that plant back under them.
+_FLOORS_ON_THE_OLD_PLANT = frozenset(FLOORS) - {"sliding_2026_12_rb2", "before_replay_2026_12_rb2"}
+
+
+def _before_replay(base: CarCalibration) -> CarCalibration:
+    """Car 2's ``base`` with the replay fit taken out again; a field the caller set to something else is left alone."""
+    if base.car_id != 'rb2':
+        return base
+    return replace(base, **{name: RB2_BEFORE_REPLAY[name] for name, value in RB2_REPLAY.items()
+                            if getattr(base, name) == value})
+
+
 def with_floor(name: str | None, base: CarCalibration | None = None) -> CarCalibration:
     """``base`` (default: the selected car's calibration, resolved now) with a named floor
     profile's values; None leaves it unchanged. The profiles were measured on one car (see
@@ -1066,6 +1141,8 @@ def with_floor(name: str | None, base: CarCalibration | None = None) -> CarCalib
         return base
     if name not in FLOORS:
         raise ValueError(f"unknown floor {name!r}; known: {sorted(FLOORS)}")
+    if name in _FLOORS_ON_THE_OLD_PLANT:
+        base = _before_replay(base)
     return replace(base, **FLOORS[name].overrides)
 
 
@@ -1111,6 +1188,13 @@ def describe(calibration: CarCalibration | None = None) -> list[tuple]:
             floor = FLOORS['slam_speed_2026_11_rb2']
             if getattr(calibration, field.name) == floor.overrides[field.name]:
                 provenance, source = Provenance.DERIVED, floor.sources[field.name]
+        if calibration.car_id == 'rb2' and field.name in RB2_REPLAY:
+            if getattr(calibration, field.name) == RB2_REPLAY[field.name]:
+                kind = 'the car' if field.name in RB2_REPLAY_CAR else 'this floor and these tyres'
+                provenance = Provenance.ESTIMATED if field.name == 'yaw_inertia' else Provenance.MEASURED
+                source = (
+                    f'belongs to {kind}: recorded commands replayed against SLAM on six race-day runs, checked on 43 '
+                    'others; fit_replay.py, replay_fit_2026_12.json')
         rows.append(
             (provenance, field.name, getattr(calibration, field.name), source)
         )

@@ -38,7 +38,8 @@ def test_calibration_matches_effective_vesc(car):
         assert getattr(cal, key) == vesc[key]
     assert cal.speed_max == pytest.approx(vesc['speed_max'] / abs(vesc['speed_to_erpm_gain']), abs=1e-12)
     assert cal.speed_min == -cal.speed_max
-    assert cal.steering_rate_max == throttle['max_servo_speed']
+    # Car 1's steering rate is the config's; car 2's was fitted to its replays (replay_fit_2026_12.json).
+    assert cal.steering_rate_max == (2.45462 if car == 'rb2' else throttle['max_servo_speed'])
 
 
 def test_default_calibration_resolves_at_call_time(monkeypatch):

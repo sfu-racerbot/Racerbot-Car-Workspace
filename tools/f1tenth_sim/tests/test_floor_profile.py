@@ -103,7 +103,9 @@ def test_progressive_grip_falling_still_refuses_asked_that_does_not_ascend():
 def test_plain_calibration_keeps_every_floor_model_off():
     # November dev SLAM ratios and recorded gains: slam_speed_2026_11_fit.json.
     c = calibration_for_car()
-    assert c.grip_curve is None and c.steering_linkage is None
+    assert c.grip_curve is None and c.tyre_model is None
+    # The linkage belongs to the car, not the floor: car 2 has one since its 2026-12-24 replay fit, car 1 has none.
+    assert (c.steering_linkage is None) == (c.car_id == 'rb1')
     ratio = 1.0261486728316354 if c.car_id == 'rb2' else 1.0
     command = 4614.0 / 4447.983786 / ratio if c.car_id == 'rb2' else 1.0
     assert c.speed_command_scale == pytest.approx(command, abs=1e-15)
@@ -216,8 +218,10 @@ def eval_gap():
 
 def test_plant_steers_through_the_floor_linkage(eval_gap):
     # Oracle: the linkage table. A held zero command settles the wheels at the trim, at a
-    # crawl where grip does not act; the plain calibration settles them at zero.
-    for cal, expected in ((with_floor(FLOOR), 0.0105), (calibration_for_car(), 0.0)):
+    # crawl where grip does not act; the plain calibration settles them at zero on car 1 and at the trim fitted on
+    # 2026-12-24 on car 2 (0.00797 rad, replay_fit_2026_12.json clamp values).
+    plain = calibration_for_car()
+    for cal, expected in ((with_floor(FLOOR), 0.0105), (plain, 0.0079704 if plain.car_id == 'rb2' else 0.0)):
         plant = eval_gap.make_plant("course_2026_10_30", 1, cal)
         try:
             line = plant.env.unwrapped.track.raceline

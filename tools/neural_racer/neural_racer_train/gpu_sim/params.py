@@ -53,6 +53,10 @@ class CarParams:
     speed_min: float = CAR1_OVERRIDES['speed_min']
     servo_gain: float = 15.0
     steer_delay_ticks: int = 3
+    # Command to wheel angle, straight lines between points (CarCalibration.steering_linkage); empty = as commanded.
+    linkage_commands: tuple = ()
+    linkage_angles: tuple = ()
+    steer_trim_error: float = 0.0      # rad added to every command: a servo horn that sits off centre
     speed_delay_ticks: int = 2
     speed_loop_accel_gain: float = 5.0
     speed_loop_accel_max: float = 4.5
@@ -102,7 +106,11 @@ def from_calibration(car_id: str | None = None) -> CarParams:
     # FidelityPlant runs the physics on the real axles (physical_wheelbase) and turns each command
     # into the real wheel angle that drives the same circle (CarCalibration.physical_steering).
     physical, to_wheel = cal.physical_wheelbase, cal.physical_steering
+    if cal.tyre_model is not None or cal.grip_curve is not None:
+        raise ValueError('this simulator has linear tyres under a friction clamp; no tyre_model or grip_curve')
+    linkage_commands, linkage_angles = zip(*cal.steering_linkage) if cal.steering_linkage else ((), ())
     return CarParams(
+        linkage_commands=linkage_commands, linkage_angles=linkage_angles,
         mu=cal.surface_friction, C_Sf=cal.cornering_stiffness_front,
         C_Sr=cal.cornering_stiffness_rear, wheelbase=physical, command_wheelbase=cal.wheelbase,
         cog_front_fraction=cal.cog_front_fraction, h=cal.cog_height, m=cal.mass,
@@ -134,7 +142,7 @@ RANDOMIZATION = {
     'mu': ('range', (0.40, 1.10)),             # STOCK-grade knowledge of the floor
     'C_Sf': ('rel', 0.30), 'C_Sr': ('rel', 0.30), 'h': ('rel', 0.30), 'I': ('rel', 0.30),
     'servo_gain': ('rel', 0.30),
-    'steer_delay_ticks': ('ticks', (2, 4)), 'speed_delay_ticks': ('tick_jitter', SPEED_DELAY_JITTER),
+    'steer_delay_ticks': ('tick_jitter', 1), 'speed_delay_ticks': ('tick_jitter', SPEED_DELAY_JITTER),
     'lidar_offset_x': ('abs', 0.02), 'imu_offset_x': ('abs', 0.02),
     'imu_gyro_noise': ('rel', 0.30), 'imu_accel_noise': ('rel', 0.30),
     'imu_delay_ticks': ('ticks', (0, 2)),
@@ -158,10 +166,21 @@ FITTED_RANDOMIZATION = {
     'imu_delay_ticks': ('tick_jitter', 1),
 }
 FITTED_STEER_GAIN_ERROR = 0.03
+
+# One car on any floor: what belongs to the car stays as near its fit as the replays pin it down, what belongs to the
+# floor covers every floor measured and grippier ones (calibration.PLAUSIBLE_CAR and PLAUSIBLE_FLOOR, 2026-12-24:
+# friction 0.375 to 0.60 over four days). No policy has been trained with it yet.
+FLOORS_RANDOMIZATION = {
+    **FITTED_RANDOMIZATION,
+    'mu': ('range', (0.35, 0.90)), 'C_Sf': ('rel', 0.30), 'C_Sr': ('rel', 0.35),
+    'I': ('rel', 0.25), 'servo_gain': ('rel', 0.30), 'steering_rate_max': ('rel', 0.25),
+    'steer_trim_error': ('abs', 0.008),
+}
 # name -> (spreads, steering-gain error)
 RANDOMIZATION_PROFILES = {
     'wide': (RANDOMIZATION, STEER_GAIN_ERROR),
     'fitted': (FITTED_RANDOMIZATION, FITTED_STEER_GAIN_ERROR),
+    'floors': (FLOORS_RANDOMIZATION, FITTED_STEER_GAIN_ERROR),
 }
 
 
@@ -177,7 +196,7 @@ def max_delay_ticks(p: 'CarParams', name: str, profile: str = 'wide') -> int:
 
 
 class BatchParams:
-    """Every CarParams field as an (E,) tensor, plus derived fields."""
+    """Every CarParams field as an (E,) tensor, plus derived fields; the linkage's points as (E, points)."""
 
     def __init__(self, values: dict, device):
         self.device = device
@@ -186,8 +205,11 @@ class BatchParams:
 
     @classmethod
     def constant(cls, p: CarParams, n: int, device='cpu', dtype=torch.float32):
-        vals = {f.name: torch.full((n,), float(getattr(p, f.name)), device=device, dtype=dtype)
-                for f in fields(CarParams)}
+        def every(value):
+            if isinstance(value, tuple):
+                return torch.tensor(value, device=device, dtype=dtype).expand(n, len(value)).clone()
+            return torch.full((n,), float(value), device=device, dtype=dtype)
+        vals = {f.name: every(getattr(p, f.name)) for f in fields(CarParams)}
         vals['steer_gain'] = torch.ones(n, device=device, dtype=dtype)
         out = cls(vals, device)
         out._derive()

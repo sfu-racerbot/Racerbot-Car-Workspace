@@ -101,7 +101,8 @@ def test_exact_straight_and_drifting_turn_replay_matches_analytic_motion(rate, b
 
 @pytest.mark.parametrize('delta', [0.0, .015, -.015])
 def test_actual_gym_matches_low_force_kinematic_straight_and_turn(delta):
-    cal = replace(calibration_for_car(), speed_command_scale=1.0)
+    # Car 2's fitted trim and slope would turn the wheels off the angle this kinematic oracle assumes.
+    cal = replace(calibration_for_car(), speed_command_scale=1.0, steering_linkage=None)
     beta = np.arctan(cal.lr / cal.wheelbase * np.tan(delta))
     speed = 1.1
     rate = speed * np.cos(beta) * np.tan(delta) / cal.wheelbase

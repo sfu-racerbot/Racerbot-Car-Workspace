@@ -26,7 +26,8 @@ test ``test_tyres.py`` checks that against gym's own function.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import lru_cache
 
 import numpy as np
 
@@ -65,6 +66,10 @@ class TyreModel:
         """Force when fully sliding over the peak force."""
         return math.sin(self.shape * math.pi / 2.0)
 
+    def scaled(self, grip: float) -> "TyreModel":
+        """The same tyres on a floor ``grip`` times as grippy: both peaks move, the slope at small slip does not."""
+        return replace(self, peak_front=self.peak_front * grip, peak_rear=self.peak_rear * grip)
+
 
 def axle_force_ratio(alpha: float, slope: float, peak: float, shape: float) -> float:
     """Lateral force over normal load for slip angle ``alpha`` (rad): ``peak * sin(shape * atan(B * alpha))``.
@@ -76,6 +81,7 @@ def axle_force_ratio(alpha: float, slope: float, peak: float, shape: float) -> f
     return peak * math.sin(shape * math.atan(b * alpha))
 
 
+@lru_cache(maxsize=64)
 def make_dynamics(model: TyreModel):
     """A numba-compiled drop-in for gym's ``vehicle_dynamics_st`` with ``model``'s tyres.
 

@@ -1,8 +1,8 @@
 """Batched actuation: the chain FidelityPlant.step applies before gym, in the
 same order (tools/f1tenth_sim/sim_fidelity/plant.py):
 
-    command delays -> speed clamp -> measured speed loop -> grip clamp on
-    steering -> servo velocity -> gym's pid_accl once per tick -> RK4 substeps
+    command delays -> speed clamp -> measured speed loop -> steering linkage ->
+    grip clamp on steering -> servo velocity -> gym's pid_accl once per tick -> RK4 substeps
 """
 import math
 
@@ -83,12 +83,22 @@ def wheel_angle(command, p):
     return torch.atan(torch.tan(command) * p.wheelbase / p.command_wheelbase)
 
 
+def linkage(command, p):
+    """FidelityPlant's np.interp of a command through the car's steering_linkage; as commanded without one."""
+    x, y = p.linkage_commands, p.linkage_angles          # (..., points)
+    if x.shape[-1] == 0:
+        return command
+    along = torch.minimum((command.unsqueeze(-1) - x[..., :-1]).clamp(min=0.0), x[..., 1:] - x[..., :-1])
+    return y[..., 0] + (along * (y[..., 1:] - y[..., :-1]) / (x[..., 1:] - x[..., :-1])).sum(-1)
+
+
 def actuate(steer_cmd_delayed, speed_cmd_delayed, measured_speed, current_steer, p):
     """The (steering velocity, acceleration) control applied for the next tick."""
     speed = torch.clamp(speed_cmd_delayed, p.speed_min, p.speed_max) * p.speed_command_scale
     speed = measured_speed_loop(speed, measured_speed, p)
     accel_est = longitudinal_accel(speed, measured_speed, p)
-    steering = grip_clamp(wheel_angle(steer_cmd_delayed * p.steer_gain, p), measured_speed, accel_est, p)
+    command = linkage(steer_cmd_delayed * p.steer_gain + p.steer_trim_error, p)
+    steering = grip_clamp(wheel_angle(command, p), measured_speed, accel_est, p)
     sv = servo_velocity(steering, current_steer, p)
     accl = pid_accl(speed, measured_speed, p.a_max, p.gym_v_max, p.gym_v_min)
     return torch.stack([sv, accl], dim=-1)

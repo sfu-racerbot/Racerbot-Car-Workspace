@@ -114,7 +114,7 @@ class BatchedRaceSim:
 
     def _pc(self):
         """BatchParams viewed (E, 1), to broadcast against (E, C)."""
-        vals = {k: v.view(-1, 1) for k, v in vars(self.p).items() if isinstance(v, torch.Tensor)}
+        vals = {k: v.unsqueeze(1) for k, v in vars(self.p).items() if isinstance(v, torch.Tensor)}
         return BatchParams(vals, self.device)
 
     # --- reset ---------------------------------------------------------------------------------

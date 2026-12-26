@@ -39,12 +39,13 @@ def test_incompatible_cache_schedules_a_new_baseline(car_profiles, tmp_path, cha
     if change == 'car':
         # Cloned hardware still uses rb2's measured scales (SLAM_SPEED_FIT.md).
         # ...and rb2's measured body and mass (calibration.RB2_MEASURED, 2026-11-23).
-        from sim_fidelity.calibration import CarCalibration, measured_body
+        # ...and rb2's replay fit (calibration.RB2_REPLAY, 2026-12-24).
+        from sim_fidelity.calibration import RB2_REPLAY, CarCalibration, measured_body
         stock = CarCalibration.__dataclass_fields__
         rb1 = replace(law_sweep.calibration_for_car('rb1'),
                       mass=stock['mass'].default, yaw_inertia=stock['yaw_inertia'].default)
         expected = replace(rb1, odom_speed_scale=1.0261486728316354,
-                           speed_command_scale=1.0108904807240708, **measured_body('rb2', rb1))
+                           speed_command_scale=1.0108904807240708, **{**measured_body('rb2', rb1), **RB2_REPLAY})
         assert law_sweep.calibration_for_car('rb2') == expected
         values = {'plant': asdict(expected),
                   'controller': law_sweep.effective_config(
