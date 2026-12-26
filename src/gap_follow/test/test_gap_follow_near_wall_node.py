@@ -68,7 +68,8 @@ def test_a_touching_wall_still_stops(make):  # noqa: F811
 def test_a_block_in_the_path_beside_a_wall_is_braked_for_as_before(make):  # noqa: F811
     """0.6 m of road left: the rule allows nothing, so on and off command the same."""
     scan = beside(0.045, block=(-135.0, 60.0, 0.6))
-    assert settle(make(NO_BOOST), scan, 0.8) == settle(make([*NO_BOOST, *OFF]), scan, 0.8)
+    before = settle(make([*NO_BOOST, *OFF]), scan, 0.8)
+    assert settle(make(NO_BOOST), scan, 0.8) == before
 
 
 def test_ttc_still_trips_on_something_in_the_path(make):  # noqa: F811
@@ -109,8 +110,9 @@ def test_a_car_going_faster_than_the_rule_allows_brakes_as_before(make):  # noqa
     """With TTC and, so that the ceiling has to hold by itself, without it."""
     scan = beside(0.045)
     for ttc in ([], ['-p', 'enable_ttc:=false']):
-        on, off = make([*NO_BOOST, *ttc]), make([*NO_BOOST, *ttc, *OFF])
-        assert settle(on, scan, 1.8) == settle(off, scan, 1.8)
+        before = settle(make([*NO_BOOST, *ttc, *OFF]), scan, 1.8)
+        on = make([*NO_BOOST, *ttc])
+        assert settle(on, scan, 1.8) == before
         assert settle(on, scan, 1.2)[-1] > 0.4, 'precondition: at 1.2 m/s the rule applies'
 
 

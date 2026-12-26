@@ -23,6 +23,7 @@ from sensor_msgs.msg import Joy, LaserScan
 from drive_intent import schema
 from pure_pursuit import racing_math
 from pure_pursuit.pure_pursuit_node import PurePursuitNode
+from racerbot_car.layers import effective_config
 
 FIXTURE = os.path.join(os.path.dirname(__file__), 'data',
                        'flank_stop_rb2_20261111-152132.npz')
@@ -264,16 +265,13 @@ def test_shipped_config_turns_the_creep_on():
 # default and failed on car 2 on 2026-12-21 for that reason alone.
 WALL_PAST_TIER0 = 0.155 + 0.05
 STEER_AWAY = -0.6   # yaw, rad: the line is to the car's left
-CARS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'racerbot_car', 'cars')
 
 
 @pytest.fixture(params=['rb1', 'rb2'])
 def steering_limit(request):
-    """Node arguments: the car's own max_steering_angle, from the calibration
-    file its launch loads (0.33 rad car 1, 0.42 rad car 2)."""
-    path = os.path.join(CARS_DIR, request.param, 'calibration', 'pure_pursuit.yaml')
-    with open(path) as f:
-        limit = yaml.safe_load(f)['pure_pursuit_node']['ros__parameters']['max_steering_angle']
+    """Node arguments: the car's own max_steering_angle, as its launch loads
+    it (0.33 rad car 1, 0.42 rad car 2)."""
+    limit = effective_config('pure_pursuit.yaml', 'pure_pursuit_node', request.param)['max_steering_angle']
     return ('-p', f'max_steering_angle:={limit}')
 
 

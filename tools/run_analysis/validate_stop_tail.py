@@ -1,7 +1,7 @@
 """Replay car 2's forward stops on its 2026-10-30 simulator floor.
 
 Run directly to score the compact measurements. To read them again from the
-original MCAP files, pass --runs /path/to/Racerbot-Car-2-Workspace/data/racerbot_runs
+original MCAP files, pass --runs with the racerbot_runs folder of a Racerbot-Car-2-Workspace checkout
 (revision 9c2c2ed7bbf675674f30ca5937432a62b0eab3a3; needs rosbags==0.10.11).
 """
 import argparse

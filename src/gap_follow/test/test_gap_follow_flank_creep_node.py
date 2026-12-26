@@ -71,16 +71,23 @@ def _make(extra=(), use_config=True, intent=False):
 def make():
     nodes = []
 
+    def close():
+        for n in nodes:
+            n.destroy_node()
+        nodes.clear()
+        if rclpy.ok():
+            rclpy.shutdown()
+
     def build(*a, **kw):
+        # The node's parameters come in through rclpy.init, so a test that asks for a second node gets it
+        # in place of the first.
+        close()
         node = _make(*a, **kw)
         nodes.append(node)
         return node
 
     yield build
-    for n in nodes:
-        n.destroy_node()
-    if rclpy.ok():
-        rclpy.shutdown()
+    close()
 
 
 def _capture(node):
