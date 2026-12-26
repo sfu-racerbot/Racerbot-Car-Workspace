@@ -235,6 +235,7 @@ Each feature has a switch in `src/gap_follow/config/gap_follow.yaml`:
 | `enable_swept_clearance` | `true` | Speed is limited by the closest reading in the ±30° forward cone again, as before. |
 | `enable_arc_guard` | `true` | The car steers exactly where the gap logic says. |
 | `near_wall_speed` | `1.0` (since 2026-12-24; was none) | `0.0`: the car crawls or stops beside a wall as before. See [Near-wall speed](#near-wall-speed). |
+| `opponent_follow_hold_min_travel` | `0.8` (since 2026-12-24; was none) | `0.0`: a wall briefly mistaken for a car is followed for another second, as before. See [A stopped car or a wall](#a-stopped-car-or-a-wall). |
 | `enable_corner_setup` | `false` (since 2026-10-27; was `true`) | Shipped off: no move to the outside before a turn. Corridor centering works as before. To turn it on, set it to `true` in the YAML and restart. |
 | `narrow_corridor_speed` | `3.571` (since 2026-10-27; was `2.5`) | Set it to `max_speed` or above to turn the narrow-corridor slowdown off. |
 | `ttc_path_margin` | `0.05` | Set to `0.18` (the old value, `safety_margin`) for the TTC corridor as it was on 2026-10-19. Never above `safety_margin`; the node refuses to start. |
@@ -408,7 +409,7 @@ The layer works out the rectangle's centre from that visible face, using the car
 
 `opponent_radius` (0.30 m) is now only the rear cutoff. A moving car more than 0.30 m behind this car's base link (the rear axle) is ignored.
 
-**The follow hold.** Once a car has counted as moving, this car keeps following it for 1.0 s after the car drops below 0.3 m/s (`opponent_stopped_release_sec`). After that the car is an ordinary obstacle. The hold lowers the speed cap only. It never enables a pass, and its value must stay above zero.
+**The follow hold.** Once a car has counted as moving, this car keeps following it for 1.0 s after the car drops below 0.3 m/s (`opponent_stopped_release_sec`). After that the car is an ordinary obstacle. The hold lowers the speed cap only. It never enables a pass, and its value must stay above zero. A wall or post beside the path that was briefly mistaken for a car no longer gets it: see [A stopped car or a wall](#a-stopped-car-or-a-wall).
 
 **The follow memory.** If the car being followed is lost for a moment, the [follow cap](glossary.md#follow-cap) is held for 1.0 s (`opponent_follow_memory_sec`) instead of being dropped. A car is lost when its track is dropped, or when it leaves the band the layer watches.
 
@@ -1726,11 +1727,42 @@ ticks of the wall-following episodes and 1 of 159 ticks of the cars that truly m
 
 What is dropped: only the follow cap and the alongside-abort ceiling that a confirmed track would contribute. It is still an
 obstacle for gap selection, the avoidance footprints, the clearance and flank stops, TTC and the braking ceiling, all of which read the
-scan. The stopped-car hold (`opponent_stopped_release_sec`) and the follow-cap memory (`opponent_follow_memory_sec`) are unchanged,
-except that the memory remembers which track set its cap and forgets it when that track is confirmed static.
+scan. The follow-cap memory (`opponent_follow_memory_sec`) remembers which track set its cap and forgets it when that track is
+confirmed static. The stopped-car hold (`opponent_stopped_release_sec`) has a rule of its own, next.
 
-Known remainder: the hold and the memory of wall tracks that were briefly latched as cars (about a second each time) still set most of
-the follow ticks that are left. Three rules to remove them were measured and rejected (results file): a residual proof of a mover
+### A stopped car or a wall
+
+**Added 2026-12-24. Tested in the simulator and on recorded scans only, not yet on the floor.**
+
+A car that stops in front of us looks exactly like a wall to the test above, so the 1 s stopped-car hold used to ignore the test. Every
+wall or post that had been taken for a car for a moment was then followed at 0.5 m/s for another second. On car 2 this happened at the
+round post in the middle of the U-turn, once every lap.
+
+The two differ in one thing: the car drove there. So the layer adds up each track's radial residual over time, which is how many
+metres the object itself has moved along the line of sight since it was first seen. **Beside this car's own path**, a track that is
+confirmed static keeps the hold only if that travel is at least `opponent_follow_hold_min_travel` (0.8 m). **On the path** (within
+`opponent_follow_lateral`, 0.45 m, of the arc the wheels are on) everything is held as before, because slowing for what the car is
+driving at is right whatever it is.
+
+- Walls and posts in 29 recorded runs: 0.69 m at most.
+- Real cars that were held as static: 1.7 m or more. A leader that rolled 1 m and stopped is still held.
+- The one real object in the runs that lost its hold had been moved about 0.6 m and then stood still. It was treated as an obstacle 0.8 s
+  sooner than before.
+- `0.0` holds every one, the old behaviour.
+
+What it does not touch: a car that is still moving, turning or crossing is followed as before, because the rule only looks at a track
+whose moving flag has dropped and that the range rate calls static. A car stopped in the path is held as before too.
+A released object is still an obstacle for steering, clearance, TTC and the braking ceiling.
+
+A car beside the path that is seen to move less than 0.8 m and then stands still is an obstacle straight away and not followed for the
+extra second. That includes a stopped car the layer loses and finds again, since its travel starts from zero.
+
+Numbers: `tools/run_analysis/results/2026-12-24-stopped-car-or-wall.md`.
+
+### What was tried before
+
+In November the hold and the memory of wall tracks that were briefly latched as cars (about a second each time) set most of
+the follow ticks that were left. Three rules to remove them were measured and rejected then (results file): a residual proof of a mover
 (every wall track is also proven, because the steering-model yaw rate lags in a turn), a duration rule (wall tracks are live movers for
 13-57 scans, real cars for 6-91), and clearing the memory while its source is seen and not moving (the wall tracks are already gone
 when the memory holds).
