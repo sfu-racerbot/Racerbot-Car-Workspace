@@ -8,6 +8,8 @@ These scripts run the plan's training on the Alliance's **Fir** cluster at SFU. 
 
 > **Status, 2026-10-23:** every stage exists, and the whole chain has run on the Jetson's CPU, including a full CPU dress rehearsal of the shakedown job. **Nothing has run on Fir or on a GPU yet**, which is why the shakedown job is step 2.
 
+> **The network that drives by itself** has its own steps, `fir_driver.sh`: [docs/neural-racer-driver.md](../../../docs/neural-racer-driver.md#the-full-training). It shares `fir.conf`, `fir_run.sh setup` and `fir_train.sbatch` with the pipeline below.
+
 ## Quick path
 
 Everything below, condensed. Each step is one command, run on a **Fir login node** from your clone of the workspace.

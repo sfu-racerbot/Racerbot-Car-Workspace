@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import json
 import math
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -39,7 +40,7 @@ from car_explorer import venue_fit  # noqa: E402
 from pure_pursuit import race_line  # noqa: E402
 from racerbot_car import layers, venue  # noqa: E402
 
-CAR = 'rb2'
+CAR = os.environ.get('VENUE_CAR', 'rb2')        # the car whose settings are tuned and raced
 # name: (grip, sliding tyres). 'sharp' floors are the plant's default tyres, with a hard grip limit.
 FLOORS = {'slick_sliding': (0.30, True), 'slick_sharp': (0.30, False), 'low_sliding': (0.39, True),
           'usual_sliding': (0.477, True), 'usual_sharp': (0.477, False), 'grippy_sliding': (0.60, True)}

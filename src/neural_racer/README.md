@@ -4,6 +4,8 @@
 > **Read first:** [the neural racer plan](../../docs/superpowers/specs/2026-10-23-neural-racer-plan.md) (sections A4 and A6), and [architecture.md](../../docs/architecture.md#workspace-policy-the-lb-deadman-button-is-mandatory-for-every-node-that-can-move-the-car) for the LB [deadman](../../docs/glossary.md#deadman) rule.
 > **You'll be able to:** approve a trained model, run it in shadow mode beside `gap_follow`, and know what stops it.
 
+> **There are two networks in this package.** This page is about the first one, `neural_racer_node`. The one that drives by itself with the course map, other cars and ramps is `neural_driver_node`: [docs/neural-racer-driver.md](../../docs/neural-racer-driver.md).
+
 `neural_racer_node` drives the car with a small neural network trained on FIR. It reads the [LiDAR](../../docs/glossary.md#lidar) scan, the car's speed and the IMU, and outputs steering and speed 40 times a second.
 
 **This node can move the car.** It is driving code, and every rule in `CLAUDE.md`'s safety model applies to it.

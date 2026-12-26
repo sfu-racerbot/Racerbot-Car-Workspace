@@ -55,6 +55,10 @@ entries:
     package: racerbot_launch
     launch: race_launch.py
     args: ['steering_law:=mpc', 'run_dir:={matrix_dir}/tests/fixtures/launch_params/run_dir']
+  - id: neural-race
+    package: racerbot_launch
+    launch: neural_race_launch.py
+    args: ['run_dir:={matrix_dir}/tests/fixtures/launch_params/run_dir']
   - {id: dashboard, package: racerbot_launch, launch: dashboard_launch.py, args: []}
   - {id: car-explorer, package: car_explorer, launch: explore_launch.py, args: []}
   - {id: car-autotest, package: car_explorer, launch: autotest_launch.py, args: []}

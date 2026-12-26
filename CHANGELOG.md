@@ -11,7 +11,17 @@ changes and new/removed parameters called out explicitly. Upstream
 submodule bumps don't go here (see `docs/git-setup.md`) — this file is
 for changes the team made.
 
-## 2026-12-26 (latest): every open pull request merged
+## 2026-12-26 (latest): Neural Racer can drive by itself, once it is trained
+
+A second network in `neural_racer`: it steers and sets the speed itself, on the map racer's map and line, with other cars and ramps. **Not trained yet, never run on a car or under ROS.** The full training waits for a person's name in `tools/neural_racer/driver_training.yaml`. Guide: [docs/neural-racer-driver.md](docs/neural-racer-driver.md).
+
+- **New node `neural_driver_node`** in `neural_racer`. LB and an emergency brake check every command. `neural_racer_node` is unchanged.
+- **New launch file `racerbot_launch neural_race_launch.py`:** practice (`practice:=true`), race on a save (`track:=`), `time_trial:=`, `shadow:=`, `corner_points:=`, `camera:=`. It stops on an option it does not know.
+- **New commands:** `ros2 run neural_racer driver_benchmark` (time and memory on a Jetson), `ros2 run neural_racer approve_driver`, `ros2 run racerbot_car race_save` (`save`, `list`, `show`, `use`).
+- **New training,** `tools/neural_racer/neural_racer_train/driver/`, and its cluster steps, `slurm/fir_driver.sh`.
+- **No existing driver, launch file or car setting changes.**
+
+## 2026-12-26: every open pull request merged
 
 28 pull requests went into `main` together, so both cars can run the same code. **Nothing below marked "default" has driven on a real floor yet.** Test it the usual way: wheels up, then the floor at 3 m/s or less, then up in 0.5 m/s steps.
 

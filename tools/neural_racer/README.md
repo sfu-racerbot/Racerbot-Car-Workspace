@@ -6,6 +6,8 @@
 
 This folder trains the policy that `src/neural_racer` runs on the car. Nothing here is built by `colcon`, and nothing here can move the car.
 
+> **Training the network that drives by itself with the course map?** That is `neural_racer_train/driver/`, set up in `driver_training.yaml`: [docs/neural-racer-driver.md](../../docs/neural-racer-driver.md). The rest of this page is about the older league pipeline.
+
 For laptop-only evaluation on recorded commands, see [Score Neural Racer on recorded drives](../../docs/neural-racer-real-runs.md).
 
 ## Highlights
@@ -27,6 +29,7 @@ For laptop-only evaluation on recorded commands, see [Score Neural Racer on reco
 | `neural_racer_train/archive.py`, `matchmaking.py`, `opponents.py`, `scripted.py` | the league |
 | `neural_racer_train/referee.py`, `eval_worker.py`, `selection.py` | evaluation and release selection |
 | `neural_racer_train/export.py`, `heldout.py` | export for the car; the held-out set |
+| `neural_racer_train/driver/`, `driver_train.py`, `driver_eval.py`, `driver_training.yaml` | the network that drives by itself: courses, simulator, training, export, racing, the pass rules, simulated practice |
 | `heldout.yaml` | the held-out tracks and their digests. Never train on these |
 | `check_mutations.py` | proves the key tests fail against a deliberate break |
 | `tests/` | the test suite |

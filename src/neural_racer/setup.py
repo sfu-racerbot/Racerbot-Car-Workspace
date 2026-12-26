@@ -23,6 +23,9 @@ setup(
     entry_points={
         'console_scripts': [
             'neural_racer_node = neural_racer.neural_racer_node:main',
+            'neural_driver_node = neural_racer.neural_driver_node:main',
+            'approve_driver = neural_racer.driver.store:main',
+            'driver_benchmark = neural_racer.driver.benchmark:main',
             'approve_model = neural_racer.approve_model:main',
         ],
     },
