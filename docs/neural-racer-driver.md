@@ -220,22 +220,22 @@ A small run in the cloud on 2026-12-25, to show that the training works before a
 - **It learns by itself.** The line follower was gone after 2.4 million steps. From there to the end it went from 1.62 to 2.01 m/s on average, over varied cars, floors, ramps and traffic, with about as many touches per metre.
 - **Five faults came out on the way,** and each would have cost cluster time. The worst wiped the last 3 seconds of history before every touch, so it learned from the wrong picture at the moments that matter most. A test now catches that one.
 
-Raced through the car's own code in the calibrated simulator, car 2, usual floor, three starts, flying laps in seconds:
+Raced on 2026-12-26 through the car's own code in the calibrated simulator, with every open car change merged. Car 2, usual floor, three starts, flying laps in seconds:
 
 | Course | Neural Racer (small run) | Gap follow | Map racer |
 |---|---|---|---|
-| Race-day course, never seen in training | **9.71** | 9.95 | 9.93 |
-| 2026-10-30 | 15.99 | 15.53 | 14.35 |
-| 2026-11-06 a | 11.34 | 10.75 | 10.69 |
-| 2026-11-06 b, the tightest | touched in 3 of 3 | 7.61 | 8.24 |
-| Made-up course 2 | 6.04 | 6.13 | 5.88 |
-| Made-up course 4 | 23.20 | 19.12 | 18.53 |
-| Made-up course 7 | 10.96 | 10.49 | 10.38 |
-| Ramps, course 2 | **6.38** | 9.06 | 9.27 |
-| Ramps, course 4 | **23.92** | 25.21 | 24.81 |
+| Race-day course, never seen in training | **9.71** | 9.96 | 9.93 |
+| 2026-10-30 | 16.05 | 15.53 | 14.35 |
+| 2026-11-06 a | 11.37 | 10.80 | 10.69 |
+| 2026-11-06 b, the tightest | 9.85, touched in 1 of 3 | 7.61 | 8.24 |
+| Made-up course 2 | 6.05 | 6.15 | 5.88 |
+| Made-up course 4 | 23.35 | 19.14 | 18.53 |
+| Made-up course 7 | 11.01 | 10.45 | 10.38 |
+| Ramps, course 2 | **6.39** | 9.05 | 9.26 |
+| Ramps, course 4 | **24.03** | 25.25 | 24.83 |
 
-- **Other floors:** 27 of 27 starts finished on slick, grippy and sharp-gripping floors, also when told the grip 15% too high or low. It was 3 to 7% slower than the quicker of the other two.
-- **Other cars:** behind a car at 40% or 70% pace it never touched, and never passed either. Neither did gap follow. **Behind a parked car it touched in 5 of 9 starts** and never got past, where gap follow touched in none and passed in 5.
+- **Other floors:** 27 of 27 starts finished on slick, grippy and sharp-gripping floors, also when told the grip 15% too high or low. Against the quicker of the other two it was 1% quicker on the race-day course, 5% slower on made-up course 2 and 12% slower on 2026-10-30.
+- **Other cars:** behind a car at 40% or 70% pace it never touched, and never passed either. Neither did gap follow. **Behind a parked car it touched in 5 of 9 starts** and never got past, where gap follow touched in none and passed in 6.
 - **Car 1:** it finished 10 of 12 starts, usually slower than the map racer. On car 1's own course it touched in both, as gap follow did.
 - **Still far from the limit:** on the race-day course the car model allows 7.1 s.
 
