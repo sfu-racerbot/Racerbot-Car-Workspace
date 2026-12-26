@@ -18,7 +18,7 @@ The geometry below is shared configuration, measured on car 2 and assumed for ca
 
 ## Physical dimensions used in config
 
-> **Car 1: these are car 2's measurements.** Car 1 adopted them in October 2026. **TODO(verify on car 1):** measure the wheelbase, track width and LiDAR distance behind the front axle before treating them as car 1 measurements.
+> **Car 1: these are car 2's measurements.** Car 1 adopted them in October 2026 and its configs still use them. Its own, taken on 2026-12-21, are in [Car 1 measured on 2026-12-21](#car-1-measured-on-2026-12-21).
 
 The chassis is a Traxxas Ford Fiesta ST Rally VXL 74276-4. Car 2 is not stock: its tape measurements on **2026-08-24** differed from the published figures.
 
@@ -53,6 +53,12 @@ Before the 2026-08-24 measurement, `0.31 m` also appeared in config, but came fr
 Length remains **0.58 m**, with no bumper-to-bumper measurement. If the published total overhang of 0.211 m still applies, the chassis is about 0.571 m long, leaving roughly 4.5 mm padding at each end rather than the intended 22.5 mm.
 
 **TODO(verify): measure rear-axle centre to the front bumper, and bumper to bumper on each car.** The assumed symmetric overhang puts the nose 0.21 m ahead of the LiDAR; the code subtracts that distance before forward stop decisions.
+
+### Car 1 measured on 2026-12-21
+
+Car 1 weighs **4.419 kg** with its battery in, 46% on the front axle. By tape it is about **0.315 m** hub to hub (±1 cm), **0.2375 m** from the rear hub centre to the LiDAR centre (23 to 24.5 cm), LiDAR scan plane about 14 cm up, and **0.29 m** over the tyres. The BNO085 is over the front axle, 9 cm up; the VESC is 4.5 cm ahead of the rear axle. Bumper to bumper was not measured and is taken as car 2's 0.495 m.
+
+Only the simulator uses these ([sim-calibration.md](sim-calibration.md#car-1s-weight-and-body-2026-12-21)). The configs keep 0.36 m and 0.26 m for the reason below.
 
 ### Car 2 re-measured on 2026-11-23
 

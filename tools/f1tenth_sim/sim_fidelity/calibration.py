@@ -201,6 +201,11 @@ class CarCalibration:
     pose_noise_xy: float = 0.02
     pose_noise_yaw: float = 0.01
     odom_speed_noise: float = 0.05
+    # The primary IMU as Neural Racer's training simulator models it: one unfiltered sample per control tick.
+    # Where the chip sits, ahead of the rear axle; the noise is what a tick sees while driving, not parked.
+    imu_offset_x: float = 0.45
+    imu_gyro_noise: float = 0.005
+    imu_accel_noise: float = 0.15
 
     # --- Floor models, off unless a floor profile sets them (see FLOORS) -
     # Command to effective wheel angle, ((command, angle), ...), ascending.
@@ -331,8 +336,7 @@ PROVENANCE: dict[str, tuple[Provenance, str]] = {
     ),
     "physical_wheelbase": (
         Provenance.DERIVED,
-        "same as wheelbase unless the car's profile has a measured axle distance "
-        "(car 2: see RB2_MEASURED)",
+        "same as wheelbase unless the car has a measured axle distance (see MEASURED_BODY)",
     ),
     "width": (
         Provenance.DERIVED,
@@ -487,6 +491,9 @@ PROVENANCE: dict[str, tuple[Provenance, str]] = {
         "VESC eRPM speed estimate; the 2026-07-27 log tracked commands "
         "within about 5%",
     ),
+    "imu_offset_x": (Provenance.ESTIMATED, "front bumper (team, 2026-10-23)"),
+    "imu_gyro_noise": (Provenance.ESTIMATED, "guess; no measurement for this car"),
+    "imu_accel_noise": (Provenance.ESTIMATED, "guess; no measurement for this car"),
     "steering_linkage": (Provenance.ESTIMATED, "off: the plain calibration has no linkage model. See FLOORS"),
     "grip_curve": (Provenance.ESTIMATED, "off: the plain calibration has a sharp friction circle. See FLOORS"),
     "grip_curve_falls": (Provenance.DERIVED, "off: a grip curve must ascend in both columns. See FLOORS"),
@@ -590,32 +597,61 @@ def calibration_for_car(car_id: str | None = None) -> CarCalibration:
     if car_id == 'rb2':
         speed = FLOORS['slam_speed_2026_11_rb2'].overrides
         calibration = replace(calibration, **{key: speed[key] for key in
-                              ('odom_speed_scale', 'speed_command_scale')},
-                              **rb2_measured(calibration))
-    return calibration
+                              ('odom_speed_scale', 'speed_command_scale')})
+    return replace(calibration, **measured_body(car_id, calibration))
 
 
 # Car 2, weighed and tape-measured on 2026-11-23 (one scale, one axle at a time; tape on the floor,
 # wheels straight). docs/sim-calibration.md "Car 2's weight and body (2026-11-23)".
 RB2_FRONT_AXLE_KG = 1.673
 RB2_REAR_AXLE_KG = 2.283
+_IMU_NOISE_SOURCE = ("tools/run_analysis/imu_noise.py: spread of one sample per 25 ms tick about its 0.2 s trend while "
+                     "driving at 1.5 m/s or more; ")
 RB2_MEASURED = dict(
-    physical_wheelbase=(0.325, "hub centre to hub centre; Traxxas publishes 0.324. Steering commands still "
-                               "refer to wheelbase 0.36, which the 2026-10-16 circles were fitted with"),
-    body_width=(0.27, "outer tyre edge to outer tyre edge"),
-    body_length=(0.495, "front bumper to rear bumper"),
-    lidar_offset_x=(0.265, "rear hub centre to LiDAR centre"),
-    mass=(RB2_FRONT_AXLE_KG + RB2_REAR_AXLE_KG, "front axle 1.673 kg + rear axle 2.283 kg"),
+    physical_wheelbase=(0.325, "2026-11-23: hub centre to hub centre; Traxxas publishes 0.324. Steering commands "
+                               "still refer to wheelbase 0.36, which the 2026-10-16 circles were fitted with"),
+    body_width=(0.27, "2026-11-23: outer tyre edge to outer tyre edge"),
+    body_length=(0.495, "2026-11-23: front bumper to rear bumper"),
+    lidar_offset_x=(0.265, "2026-11-23: rear hub centre to LiDAR centre"),
+    mass=(RB2_FRONT_AXLE_KG + RB2_REAR_AXLE_KG, "2026-11-23: front axle 1.673 kg + rear axle 2.283 kg"),
     # The rear axle carries the share of the weight that sits ahead of it: lf / L = rear / total.
     cog_front_fraction=(RB2_REAR_AXLE_KG / (RB2_FRONT_AXLE_KG + RB2_REAR_AXLE_KG),
-                        "rear axle weight / total weight (42% front, 58% rear)"),
+                        "2026-11-23: rear axle weight / total weight (42% front, 58% rear)"),
+    imu_offset_x=(0.325, "2026-12-21: the BNO085 is over the front axle, so one axle distance ahead of the rear"),
+    imu_gyro_noise=(0.040, _IMU_NOISE_SOURCE + "runs 20261111-135934, -142254, -152132 (parked: 0.0010 rad/s)"),
+    imu_accel_noise=(1.15, _IMU_NOISE_SOURCE + "same runs, per horizontal axis (parked: 0.03 m/s^2)"),
 )
 
+# Car 1, weighed (battery in) and tape-measured on 2026-12-21. An older chassis than car 2's, so nothing here is
+# copied from car 2 except the length, and the tape values are rough. docs/sim-calibration.md "Car 1's weight and body".
+RB1_FRONT_AXLE_KG = 2.037
+RB1_REAR_AXLE_KG = 2.360
+RB1_MEASURED = dict(
+    physical_wheelbase=(0.315, "2026-12-21: 43 cm over both tyres minus one 11.5 cm tyre, good to about 1 cm. Steering "
+                               "commands still refer to wheelbase 0.36, which the 2026-10-21 circles were fitted with"),
+    body_width=(0.29, "2026-12-21: outer tyre edge to outer tyre edge"),
+    lidar_offset_x=(0.2375, "2026-12-21: LiDAR centre 7 to 8.5 cm behind the front axle, so 23 to 24.5 cm ahead of the rear"),
+    mass=(4.419, "2026-12-21: whole car on the scale (the axles alone read 2.037 + 2.360 = 4.397 kg)"),
+    cog_front_fraction=(RB1_REAR_AXLE_KG / (RB1_FRONT_AXLE_KG + RB1_REAR_AXLE_KG),
+                        "2026-12-21: rear axle weight / both axles (46% front, 54% rear)"),
+    imu_offset_x=(0.315, "2026-12-21: the BNO085 is over the front axle, so one axle distance ahead of the rear"),
+    imu_gyro_noise=(0.057, _IMU_NOISE_SOURCE + "run 20261111-153721"),
+    imu_accel_noise=(1.45, _IMU_NOISE_SOURCE + "same run, per horizontal axis"),
+)
+# Taken as true without a measurement of this car.
+RB1_ASSUMED = dict(
+    body_length=(0.495, "ASSUMED about the same as car 2's (team, 2026-12-24); car 1's bumpers were never measured"),
+)
+MEASURED_BODY = {'rb1': RB1_MEASURED, 'rb2': RB2_MEASURED}
+ASSUMED_BODY = {'rb1': RB1_ASSUMED}
 
-def rb2_measured(calibration: CarCalibration) -> dict:
-    """Car 2's measured values; yaw inertia (never measured) scaled with the measured mass."""
-    values = {name: value for name, (value, _source) in RB2_MEASURED.items()}
-    values['yaw_inertia'] = calibration.yaw_inertia * values['mass'] / calibration.mass
+
+def measured_body(car_id: str, calibration: CarCalibration) -> dict:
+    """The car's own measured (and assumed) values; yaw inertia, never measured, scaled with the measured mass."""
+    values = {name: value for table in (MEASURED_BODY, ASSUMED_BODY)
+              for name, (value, _source) in table.get(car_id, {}).items()}
+    if 'mass' in values:
+        values['yaw_inertia'] = calibration.yaw_inertia * values['mass'] / calibration.mass
     return values
 
 
@@ -1064,11 +1100,13 @@ def describe(calibration: CarCalibration | None = None) -> list[tuple]:
             loop, loop_source, named = car_speed_loop(calibration.car_id)
             if field.name in named and getattr(calibration, field.name) == loop[field.name]:
                 provenance, source = Provenance.MEASURED, loop_source
-        if calibration.car_id == 'rb2' and field.name in RB2_MEASURED \
-                and getattr(calibration, field.name) == RB2_MEASURED[field.name][0]:
-            provenance, source = Provenance.MEASURED, 'rb2, 2026-11-23: ' + RB2_MEASURED[field.name][1]
-        if calibration.car_id == 'rb2' and field.name == 'yaw_inertia':
-            provenance, source = Provenance.ESTIMATED, 'gym default scaled by rb2 measured mass / 3.74; never measured'
+        for table, kind in ((MEASURED_BODY, Provenance.MEASURED), (ASSUMED_BODY, Provenance.ESTIMATED)):
+            entry = table.get(calibration.car_id, {}).get(field.name)
+            if entry is not None and getattr(calibration, field.name) == entry[0]:
+                provenance, source = kind, f'{calibration.car_id}, {entry[1]}'
+        if calibration.car_id in MEASURED_BODY and field.name == 'yaw_inertia':
+            provenance, source = (Provenance.ESTIMATED, f'gym default scaled by {calibration.car_id} measured mass / 3.74; '
+                                                        'never measured')
         if calibration.car_id == 'rb2' and field.name in ('odom_speed_scale', 'speed_command_scale'):
             floor = FLOORS['slam_speed_2026_11_rb2']
             if getattr(calibration, field.name) == floor.overrides[field.name]:

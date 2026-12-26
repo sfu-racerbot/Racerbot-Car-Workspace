@@ -176,6 +176,11 @@ def test_from_calibration_carries_the_plants_geometry_and_speed_scales(car_id, m
     assert p.steering_max_right == pytest.approx(cal.physical_steering(cal.steering_max_right), abs=1e-12)  # rad
     assert p.speed_command_scale == cal.speed_command_scale
     assert p.odom_speed_scale == cal.odom_speed_scale
+    # The IMU sits over the front axle on both cars and shakes far more driving than the 0.15 m/s^2 once guessed
+    # (tools/run_analysis/imu_noise.py: 1.15 m/s^2 on car 2, 1.45 on car 1).
+    assert p.imu_offset_x == cal.physical_wheelbase                               # m
+    assert (p.imu_gyro_noise, p.imu_accel_noise) == (cal.imu_gyro_noise, cal.imu_accel_noise)
+    assert p.imu_accel_noise > 1.0                                                # m/s^2
 
 
 def test_wheel_angle_matches_physical_steering():

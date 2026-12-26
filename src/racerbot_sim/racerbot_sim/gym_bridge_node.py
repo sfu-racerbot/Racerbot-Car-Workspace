@@ -35,7 +35,7 @@ from tf2_ros import TransformBroadcaster
 
 from racerbot_sim import tracks
 from imu_bridge.convert import ORIENTATION_UNKNOWN, covariance_diag
-from racerbot_sim.sim_imu import BNO_NOISE, VESC_NOISE, FAULTS, SimImu
+from racerbot_sim.sim_imu import CAR_NOISE, FAULTS, SimImu
 from racerbot_sim.hardware_guard import HardwareInterlock
 from racerbot_sim.sim_bridge import (
     LIDAR_BEAMS, LIDAR_HALF_FOV, LIDAR_OFFSET_X, LIDAR_OFFSET_Z,
@@ -200,10 +200,12 @@ class GymBridgeNode(Node):
         self._last_imu_status = [None] * self.controlled_cars
         if bool(value('publish_imu')):
             # Independent per-car RNGs do not perturb LiDAR/odometry noise.
+            bno_noise, vesc_noise = self.imu_noise = CAR_NOISE[car_profile.id]
             seeds = np.random.SeedSequence(int(value('seed'))).spawn(self.controlled_cars)
             for i, names in enumerate(self.names):
                 fault = value(('imu_fault', 'car2_imu_fault')[i]) if i < 2 else 'none'
-                self.imus.append(SimImu(np.random.default_rng(seeds[i]), fault=fault,
+                self.imus.append(SimImu(
+                    np.random.default_rng(seeds[i]), bno_noise, vesc_noise, fault=fault,
                     bias=float(value('imu_fault_bias')), scale=float(value('imu_fault_scale'))))
                 prefix = '/' + names['namespace'] if names['namespace'] else ''
                 self.imu_pubs.append({sensor: self.create_publisher(
@@ -305,7 +307,7 @@ class GymBridgeNode(Node):
         state = self.bridge.agent_state(index)
         sample = imu.step(state.speed, state.yaw_rate, self.bridge.config.control_dt)
         if sample is not None:
-            for sensor, noise in [('bno', BNO_NOISE), ('vesc', VESC_NOISE)]:
+            for sensor, noise in zip(('bno', 'vesc'), self.imu_noise):
                 msg = Imu()
                 msg.header.stamp = stamp
                 msg.header.frame_id = car_names(index + 1)['base_frame']

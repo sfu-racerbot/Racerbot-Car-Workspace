@@ -47,7 +47,10 @@ def test_default_calibration_resolves_at_call_time(monkeypatch):
     with pytest.raises(UnknownCarError, match='RACERBOT_CAR'):
         calibration.CarCalibration()
     monkeypatch.setenv('RACERBOT_CAR', 'rb1')
-    assert calibration.CarCalibration() == calibration.calibration_for_car('rb1')
+    # The constructor resolves the car's configured fields; its measured body comes only from calibration_for_car.
+    built, car = calibration.CarCalibration(), calibration.calibration_for_car('rb1')
+    for name in (*calibration.VESC_FIELDS, *calibration.SPEED_LOOP_FIELDS, 'car_id'):
+        assert getattr(built, name) == getattr(car, name), name
 
 
 def test_selected_car_calibration_uses_overlay(tmp_path, monkeypatch):

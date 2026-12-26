@@ -230,7 +230,10 @@ def _at_fault(i, truths, n):
 
 
 def neural_factory(weights, card=None, **kw):
-    return lambda plant: NeuralDriver(weights, card, **kw)
+    def driver(plant):
+        cal = plant.calibration
+        return NeuralDriver(weights, card, **{'imu_offset_from_cog': cal.imu_offset_x - cal.lr, **kw})
+    return driver
 
 
 def gap_factory():
