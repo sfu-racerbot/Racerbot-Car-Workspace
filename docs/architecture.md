@@ -369,6 +369,9 @@ Comparing the last three is how you diagnose "why isn't the car doing what my co
 - Before each manoeuvre it stands still, plans the path and checks it against the scan (the body plus `margin`; turns are also checked `understeer_allowance` wider; unseen floor is allowed only past the stopping distance). A guard brakes on any tick with anything, or anything unseen, within the full stopping distance.
 - Its LB deadman is applied in the node's tick after the decisions, and there is no `enable_deadman` setting. `speed_cap` is 3.0 (max 5.0).
 - The logic is in `autotest.py`, with no rclpy, and the simulator harness is `tools/f1tenth_sim/autotest_sim.py`. It has never run on a car. See [autotester.md](autotester.md).
+- **`venue_tuner_node` drives, up to the grip limit.** Same topic, deadman and guard rules as `autotest_node`. It drives 1 m circles both ways in 0.1 m/s steps, then stops.
+- It reads the limit from gyro × LiDAR-corrected wheel speed, never from the command. Anything wrong ends the session with no result. It writes a draft for `racerbot_car/venue.py`, which a person approves.
+- The driving is in `limit_test.py` and the numbers and settings are in `venue_fit.py`, with no rclpy. Simulator tools: `tools/f1tenth_sim/tune_sim.py`, `tune_check.py`, `venue_compare.py`. It has never run on a car. See [venue-tuner.md](venue-tuner.md).
 
 #### `racerbot_doctor`
 

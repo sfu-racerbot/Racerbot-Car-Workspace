@@ -7,7 +7,7 @@ import argparse
 import sys
 import traceback
 
-from racerbot_car import guards, identity, layers, paths
+from racerbot_car import guards, identity, layers, paths, venue
 from racerbot_car.profile import ProfileError, load_profile
 
 from . import car
@@ -53,6 +53,16 @@ def main(argv=None, *, gather_fn=None, sample_fn=None, out=None):
         for path in tuning:
             for block, key, value, why in guards.tuning_overrides(path):
                 out.write(f'  {path.name}: {block}.{key} = {value}  # {why}\n')
+        today = venue.active_path(car_id)
+        if today is None:
+            out.write('Venue settings: none\n')
+        else:
+            try:
+                wrong = venue.problems(today, car_id)
+            except venue.VenueError as exc:
+                wrong = [str(exc)]
+            name = venue.read(today)[0].get('venue') if not wrong else today
+            out.write(f'Venue settings: {name}' + (f" NOT USABLE, launches refuse: {'; '.join(wrong)}\n" if wrong else '\n'))
         if gather_fn is None:
             from .system import gather as gather_fn
         if sample_fn is None:

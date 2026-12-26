@@ -1,0 +1,12 @@
+# Car 2's body and steering caps for the venue tuner.
+venue_tuner:
+  ros__parameters:
+    # Measured 2026-11-23 (docs/hardware-reference.md); front and rear reach are bounds.
+    half_width: 0.135
+    front_reach: 0.445
+    rear_reach: 0.12
+    lidar_x: 0.265
+    wheelbase: 0.36           # the wheelbase steering commands refer to
+    brake_delay: 0.24         # s, race-day braking delay (braking_lag.py, run 20261111-152132)
+    steer_left: 0.43          # rad (full lock 0.509)
+    steer_right: -0.43        # rad (full lock -0.448)

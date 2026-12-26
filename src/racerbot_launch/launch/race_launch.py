@@ -151,6 +151,7 @@ def generate_launch_description():
     from launch.substitutions import LaunchConfiguration
     from launch_ros.actions import Node
     from pure_pursuit import run_commands
+    from pure_pursuit.race_line import line_problem
     from racerbot_car.layers import effective_values, layered, launch_car_id
 
     # Read pure_pursuit's own config at generation time (same pattern
@@ -241,6 +242,11 @@ def generate_launch_description():
                 raise RuntimeError(
                     f"run_dir '{run_dir}' is missing {', '.join(missing)}. Pass "
                     'the directory a mapping run printed (data/<car>/racerbot_auto/<time>).')
+            # The floor-test line is capped far below any floor's limit; every other line's speeds must fit today's.
+            if os.path.basename(waypoints) != 'raceline_floor_test.csv':
+                problem = line_problem(run_dir, car_id)
+                if problem:
+                    raise RuntimeError(f'{problem}. Refusing to start.')
             localize = [IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(os.path.join(
                     get_package_share_directory('racerbot_launch'),

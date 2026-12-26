@@ -25,7 +25,7 @@ def main(argv=None) -> int:
     ap.add_argument("--speed-delay", type=float, required=True, help="planner speed delay, s")
     ap.add_argument("--coupling", type=float, required=True, help="profile_grip_coupling, 0 to 1")
     args = ap.parse_args(argv)
-    values = load_params(args.car)
+    values = load_params(args.car, venue=False)
     values.update(profile_max_lateral_accel=args.lat, profile_max_lateral_accel_right=args.lat,
                   profile_speed_delay=args.speed_delay, profile_grip_coupling=args.coupling)
     cfg = RaceLineConfig.from_params(values)

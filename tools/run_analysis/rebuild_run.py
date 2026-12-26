@@ -108,7 +108,7 @@ def load_config(car_id=None, supervisor_config=None) -> dict:
     if supervisor_config is None:
         config = effective_config('auto_map_race.yaml', 'auto_map_race_node', car_id)
     else:
-        config = effective_values(layered(str(supervisor_config), 'auto_map_race.yaml', car_id),
+        config = effective_values(layered(str(supervisor_config), 'auto_map_race.yaml', car_id, venue=False),
                                   'auto_map_race_node')
     config['emergency_stop_distance'] = effective_config(
         'pure_pursuit.yaml', 'pure_pursuit_node', car_id)['emergency_stop_distance']

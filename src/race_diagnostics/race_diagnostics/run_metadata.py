@@ -147,7 +147,7 @@ def write_run_metadata(run_dir, repos, files):
     (meta / 'files' / 'MANIFEST.txt').write_text(
         ''.join(f'{src} -> {dst}\n' for src, dst in copied.items()))
     from racerbot_car.identity import current_car_id
-    from racerbot_car import layers
+    from racerbot_car import layers, venue
     try:
         car_id = current_car_id()
     except (RuntimeError, OSError, ValueError) as exc:
@@ -161,7 +161,13 @@ def write_run_metadata(run_dir, repos, files):
     if car_id:
         try:
             root = layers.repo_root()
-            for path in layers.car_overlays(car_id):
+            today = venue.active_path(car_id)      # not in the repo, so its settings are copied too
+            if today is not None:
+                try:
+                    shutil.copyfile(today, meta / 'venue.yaml')
+                except OSError as exc:
+                    errors.append(f'{today}: {exc}')
+            for path in [*layers.car_overlays(car_id), *([today] if today is not None else [])]:
                 try:
                     overlays.append({'path': os.path.relpath(path, root),
                                      'sha256': hashlib.sha256(path.read_bytes()).hexdigest()})

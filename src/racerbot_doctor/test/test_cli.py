@@ -252,3 +252,15 @@ def test_identity_resolution_and_refusal(monkeypatch):
     out = io.StringIO()
     assert main(['--car', 'unknown'], out=out) == 2
     assert 'rb1' in out.getvalue() and 'rb2' in out.getvalue()
+
+
+def test_doctor_names_the_days_venue_settings_and_says_when_they_are_unusable(monkeypatch, tmp_path):
+    from racerbot_car import venue
+    monkeypatch.setattr(venue, 'DATA_ROOT', tmp_path)
+    assert 'Venue settings: none\n' in _run(['--no-live'], healthy_snap())[1]
+    rows = [('gap_follow_node', key, 2.1, 'measured') for key in ('max_lateral_accel', 'adaptive_grip_ceiling')]
+    active = venue.approve(venue.write_draft('rb1', 'ASB atrium', rows, {}), 'rb1', 'Sam Lee')
+    assert 'Venue settings: ASB atrium\n' in _run(['--no-live'], healthy_snap())[1]
+    active.write_text(active.read_text().replace('2.1', '2.0'))
+    text = _run(['--no-live'], healthy_snap())[1]
+    assert 'NOT USABLE' in text and 'changed after it was approved' in text

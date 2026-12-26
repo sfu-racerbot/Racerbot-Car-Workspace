@@ -41,6 +41,8 @@ loaded in this order:
 1. The shared config.
 2. `cars/ID/calibration/FILENAME` for hardware calibration.
 3. `cars/ID/tuning/FILENAME` for deliberate per-car tuning.
+4. `data/ID/venue/active.yaml`, one day's approved settings for one floor
+   ([venue tuner](../../docs/venue-tuner.md)). `ros2 run racerbot_car venue off` removes it.
 
 Only existing overlays are loaded. Use the same node block key as the shared
 file for each overridden parameter: ROS keeps differently spelled block keys

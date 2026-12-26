@@ -24,3 +24,6 @@ frames_*.pdf
 .oc-worktrees/
 .oc-runs/
 .mutation_backup/
+# One day's measured driver settings (racerbot_car/venue.py). An active one changes what the car drives, so it
+# must never travel with the repository to another checkout or another car.
+data/*/venue/

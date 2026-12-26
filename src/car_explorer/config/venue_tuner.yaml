@@ -1,0 +1,31 @@
+# venue_tuner: finds this floor's grip limit and drafts the drivers' settings. THIS NODE DRIVES THE CAR on /drive.
+# docs/venue-tuner.md explains every value. The body and steering caps of each car are in venue_tuner_<car>.yaml.
+venue_tuner:
+  ros__parameters:
+    tests: ['steer', 'left', 'right', 'stops']   # all four are needed for a draft
+    settings_margin: 0.85     # drivers may ask for this share of the lowest the limit could be (0.70 to 0.95)
+    circle_radius: 1.0        # m; the circles both ways
+    expected_grip: 5.0        # m/s^2; sets the room asked for up front (3.4 m clear round the circle's centre)
+    # --- Caps. The limit itself is found in 0.1 m/s steps from 1.0 m/s.
+    speed_cap: 3.0            # m/s, never commanded above
+    # --- The room check before each test and the guard during it, as the autotester's (car_autotest.yaml).
+    margin: 0.25              # m of clear floor round the body on the straights
+    guard_margin: 0.15        # m kept past the full stopping distance, every tick
+    understeer_allowance: 0.6 # every turn is also checked 60% wider
+    accel_cmd: 2.5            # m/s^2 ramp of the speed command
+    input_timeout: 0.25       # s; an older scan, speed or gyro reading brakes
+    stopped_speed: 0.05       # m/s
+    still_sec: 0.5            # s stopped before a room check
+    spin_ratio: 1.4           # turning this many times what is asked, for spin_sec, brakes
+    spin_sec: 0.3
+    max_range: 10.0           # m
+    min_voltage: 10.5         # V, 3S battery
+    # --- Topics.
+    drive_topic: /drive
+    status_topic: /car_explorer/venue_tuner_status
+    scan_topic: /scan
+    odom_topic: /odom
+    imu_topic: /imu/data      # the gyro; odometry's turn rate is computed from the steering command, so it won't do
+    rate_hz: 40.0
+    deadman_button: 4         # LB
+    joy_timeout_sec: 0.5
